@@ -10,7 +10,6 @@ use crate::events::content::entry_deleting::EntryDeleting;
 use crate::events::content::entry_updated::EntryUpdated;
 use crate::middlewares::current_user::CurrentUser;
 use crate::rules::*;
-use crate::traits::soft_delete::SoftDeleteModel;
 use crate::{AppError, events};
 
 #[derive(InputObject, Validate)]
@@ -120,24 +119,18 @@ impl SaveEntryAction {
     pub async fn delete(
         ctx: &AppContext,
         entry: entry::Model,
-        is_force_delete: bool,
         user: &CurrentUser,
     ) -> Result<(), AppError> {
         events::dispatch(
             ctx,
             EntryDeleting {
                 entry: entry.clone(),
-                is_force_deleting: is_force_delete,
                 user: Some(user.clone()),
             },
         )
         .await;
 
-        if is_force_delete {
-            entry.delete(&ctx.db).await?;
-        } else {
-            entry.soft_delete(&ctx.db).await?;
-        }
+        entry.delete(&ctx.db).await?;
 
         Ok(())
     }

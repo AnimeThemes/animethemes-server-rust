@@ -11,7 +11,6 @@ use crate::typesense::documents::series_document::SeriesDocument;
 #[derive(Debug, Clone)]
 pub struct SeriesDeleting {
     pub series: series::Model,
-    pub is_force_deleting: bool,
     pub user: Option<CurrentUser>,
 }
 

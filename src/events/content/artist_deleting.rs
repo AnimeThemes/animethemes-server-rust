@@ -11,7 +11,6 @@ use crate::typesense::documents::artist_document::ArtistDocument;
 #[derive(Debug, Clone)]
 pub struct ArtistDeleting {
     pub artist: artist::Model,
-    pub is_force_deleting: bool,
     pub user: Option<CurrentUser>,
 }
 

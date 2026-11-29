@@ -11,7 +11,6 @@ use crate::typesense::documents::studio_document::StudioDocument;
 #[derive(Debug, Clone)]
 pub struct StudioDeleting {
     pub studio: studio::Model,
-    pub is_force_deleting: bool,
     pub user: Option<CurrentUser>,
 }
 

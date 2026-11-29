@@ -10,7 +10,6 @@ use crate::events::content::studio_deleting::StudioDeleting;
 use crate::events::content::studio_updated::StudioUpdated;
 use crate::middlewares::current_user::CurrentUser;
 use crate::rules::validate_required_string;
-use crate::traits::soft_delete::SoftDeleteModel;
 use crate::{AppError, events};
 
 #[derive(InputObject, Validate)]
@@ -93,24 +92,18 @@ impl SaveStudioAction {
     pub async fn delete(
         ctx: &AppContext,
         studio: studio::Model,
-        is_force_delete: bool,
         user: &CurrentUser,
     ) -> Result<(), AppError> {
         events::dispatch(
             ctx,
             StudioDeleting {
                 studio: studio.clone(),
-                is_force_deleting: is_force_delete,
                 user: Some(user.clone()),
             },
         )
         .await;
 
-        if is_force_delete {
-            studio.delete(&ctx.db).await?;
-        } else {
-            studio.soft_delete(&ctx.db).await?;
-        }
+        studio.delete(&ctx.db).await?;
 
         Ok(())
     }

@@ -10,7 +10,6 @@ use crate::events::content::song_deleting::SongDeleting;
 use crate::events::content::song_updated::SongUpdated;
 use crate::middlewares::current_user::CurrentUser;
 use crate::rules::{validate_required_string, *};
-use crate::traits::soft_delete::SoftDeleteModel;
 use crate::{AppError, events};
 
 #[derive(InputObject, Validate)]
@@ -105,24 +104,18 @@ impl SaveSongAction {
     pub async fn delete(
         ctx: &AppContext,
         song: song::Model,
-        is_force_delete: bool,
         user: &CurrentUser,
     ) -> Result<(), AppError> {
         events::dispatch(
             ctx,
             SongDeleting {
                 song: song.clone(),
-                is_force_deleting: is_force_delete,
                 user: Some(user.clone()),
             },
         )
         .await;
 
-        if is_force_delete {
-            song.delete(&ctx.db).await?;
-        } else {
-            song.soft_delete(&ctx.db).await?;
-        }
+        song.delete(&ctx.db).await?;
 
         Ok(())
     }

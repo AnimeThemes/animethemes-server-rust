@@ -56,12 +56,7 @@ impl ArtistMutation {
         Ok(artist.into())
     }
 
-    async fn delete_artist(
-        &self,
-        ctx: &Context<'_>,
-        id: u64,
-        #[graphql(default = false)] force_delete: bool,
-    ) -> Result<bool> {
+    async fn delete_artist(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<CurrentUser>()
             .map_err(|_| Error::from(AppError::Unauthenticated))?;
@@ -77,14 +72,9 @@ impl ArtistMutation {
             .authorize()
             .extend()?;
 
-        SaveArtistAction::delete(
-            ctx.data_unchecked::<AppContext>(),
-            artist,
-            force_delete,
-            &user,
-        )
-        .await
-        .extend()?;
+        SaveArtistAction::delete(ctx.data_unchecked::<AppContext>(), artist, &user)
+            .await
+            .extend()?;
 
         Ok(true)
     }

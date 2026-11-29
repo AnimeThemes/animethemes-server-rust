@@ -56,12 +56,7 @@ impl StudioMutation {
         Ok(studio.into())
     }
 
-    async fn delete_studio(
-        &self,
-        ctx: &Context<'_>,
-        id: u64,
-        #[graphql(default = false)] force_delete: bool,
-    ) -> Result<bool> {
+    async fn delete_studio(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<CurrentUser>()
             .map_err(|_| Error::from(AppError::Unauthenticated))?;
@@ -77,14 +72,9 @@ impl StudioMutation {
             .authorize()
             .extend()?;
 
-        SaveStudioAction::delete(
-            ctx.data_unchecked::<AppContext>(),
-            studio,
-            force_delete,
-            &user,
-        )
-        .await
-        .extend()?;
+        SaveStudioAction::delete(ctx.data_unchecked::<AppContext>(), studio, &user)
+            .await
+            .extend()?;
 
         Ok(true)
     }
