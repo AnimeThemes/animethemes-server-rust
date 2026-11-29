@@ -55,12 +55,7 @@ impl AnimeMutation {
         Ok(anime.into())
     }
 
-    async fn delete_anime(
-        &self,
-        ctx: &Context<'_>,
-        id: u64,
-        #[graphql(default = false)] force_delete: bool,
-    ) -> Result<bool> {
+    async fn delete_anime(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<CurrentUser>()
             .map_err(|_| Error::from(AppError::Unauthenticated))?;
@@ -76,14 +71,9 @@ impl AnimeMutation {
             .authorize()
             .extend()?;
 
-        SaveAnimeAction::delete(
-            ctx.data_unchecked::<AppContext>(),
-            anime,
-            force_delete,
-            &user,
-        )
-        .await
-        .extend()?;
+        SaveAnimeAction::delete(ctx.data_unchecked::<AppContext>(), anime, &user)
+            .await
+            .extend()?;
 
         Ok(true)
     }

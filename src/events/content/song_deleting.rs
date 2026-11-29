@@ -11,7 +11,6 @@ use crate::typesense::documents::song_document::SongDocument;
 #[derive(Debug, Clone)]
 pub struct SongDeleting {
     pub song: song::Model,
-    pub is_force_deleting: bool,
     pub user: Option<CurrentUser>,
 }
 

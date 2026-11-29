@@ -10,7 +10,6 @@ use crate::events::content::series_deleting::SeriesDeleting;
 use crate::events::content::series_updated::SeriesUpdated;
 use crate::middlewares::current_user::CurrentUser;
 use crate::rules::validate_required_string;
-use crate::traits::soft_delete::SoftDeleteModel;
 use crate::{AppError, events};
 
 #[derive(InputObject, Validate)]
@@ -109,24 +108,18 @@ impl SaveSeriesAction {
     pub async fn delete(
         ctx: &AppContext,
         series: series::Model,
-        is_force_delete: bool,
         user: &CurrentUser,
     ) -> Result<(), AppError> {
         events::dispatch(
             ctx,
             SeriesDeleting {
                 series: series.clone(),
-                is_force_deleting: is_force_delete,
                 user: Some(user.clone()),
             },
         )
         .await;
 
-        if is_force_delete {
-            series.delete(&ctx.db).await?;
-        } else {
-            series.soft_delete(&ctx.db).await?;
-        }
+        series.delete(&ctx.db).await?;
 
         Ok(())
     }

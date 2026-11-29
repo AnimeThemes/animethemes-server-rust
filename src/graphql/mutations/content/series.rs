@@ -56,12 +56,7 @@ impl SeriesMutation {
         Ok(series.into())
     }
 
-    async fn delete_series(
-        &self,
-        ctx: &Context<'_>,
-        id: u64,
-        #[graphql(default = false)] force_delete: bool,
-    ) -> Result<bool> {
+    async fn delete_series(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<CurrentUser>()
             .map_err(|_| Error::from(AppError::Unauthenticated))?;
@@ -77,14 +72,9 @@ impl SeriesMutation {
             .authorize()
             .extend()?;
 
-        SaveSeriesAction::delete(
-            ctx.data_unchecked::<AppContext>(),
-            series,
-            force_delete,
-            &user,
-        )
-        .await
-        .extend()?;
+        SaveSeriesAction::delete(ctx.data_unchecked::<AppContext>(), series, &user)
+            .await
+            .extend()?;
 
         Ok(true)
     }

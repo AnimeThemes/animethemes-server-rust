@@ -55,12 +55,7 @@ impl EntryMutation {
         Ok(entry.into())
     }
 
-    async fn delete_entry(
-        &self,
-        ctx: &Context<'_>,
-        id: u64,
-        #[graphql(default = false)] force_delete: bool,
-    ) -> Result<bool> {
+    async fn delete_entry(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<CurrentUser>()
             .map_err(|_| Error::from(AppError::Unauthenticated))?;
@@ -76,14 +71,9 @@ impl EntryMutation {
             .authorize()
             .extend()?;
 
-        SaveEntryAction::delete(
-            ctx.data_unchecked::<AppContext>(),
-            entry,
-            force_delete,
-            &user,
-        )
-        .await
-        .extend()?;
+        SaveEntryAction::delete(ctx.data_unchecked::<AppContext>(), entry, &user)
+            .await
+            .extend()?;
 
         Ok(true)
     }

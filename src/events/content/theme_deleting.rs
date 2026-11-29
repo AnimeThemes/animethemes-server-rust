@@ -11,7 +11,6 @@ use crate::typesense::documents::theme_document::ThemeDocument;
 #[derive(Debug, Clone)]
 pub struct ThemeDeleting {
     pub theme: theme::Model,
-    pub is_force_deleting: bool,
     pub user: Option<CurrentUser>,
 }
 

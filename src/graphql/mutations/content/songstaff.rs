@@ -56,12 +56,7 @@ impl SongStaffMutation {
         Ok(staff.into())
     }
 
-    async fn delete_song_staff(
-        &self,
-        ctx: &Context<'_>,
-        id: u64,
-        #[graphql(default = false)] force_delete: bool,
-    ) -> Result<bool> {
+    async fn delete_song_staff(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<CurrentUser>()
             .map_err(|_| Error::from(AppError::Unauthenticated))?;
@@ -77,14 +72,9 @@ impl SongStaffMutation {
             .authorize()
             .extend()?;
 
-        SaveSongStaffAction::delete(
-            ctx.data_unchecked::<AppContext>(),
-            staff,
-            force_delete,
-            &user,
-        )
-        .await
-        .extend()?;
+        SaveSongStaffAction::delete(ctx.data_unchecked::<AppContext>(), staff, &user)
+            .await
+            .extend()?;
 
         Ok(true)
     }

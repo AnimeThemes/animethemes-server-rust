@@ -11,7 +11,6 @@ use crate::events::content::theme_deleting::ThemeDeleting;
 use crate::events::content::theme_updated::ThemeUpdated;
 use crate::middlewares::current_user::CurrentUser;
 use crate::rules::*;
-use crate::traits::soft_delete::SoftDeleteModel;
 use crate::{AppError, events};
 
 #[derive(InputObject, Validate)]
@@ -105,24 +104,18 @@ impl SaveThemeAction {
     pub async fn delete(
         ctx: &AppContext,
         theme: theme::Model,
-        is_force_delete: bool,
         user: &CurrentUser,
     ) -> Result<(), AppError> {
         events::dispatch(
             ctx,
             ThemeDeleting {
                 theme: theme.clone(),
-                is_force_deleting: is_force_delete,
                 user: Some(user.clone()),
             },
         )
         .await;
 
-        if is_force_delete {
-            theme.delete(&ctx.db).await?;
-        } else {
-            theme.soft_delete(&ctx.db).await?;
-        }
+        theme.delete(&ctx.db).await?;
 
         Ok(())
     }

@@ -12,7 +12,6 @@ use crate::events::content::anime_deleting::AnimeDeleting;
 use crate::events::content::anime_updated::AnimeUpdated;
 use crate::middlewares::current_user::CurrentUser;
 use crate::rules::*;
-use crate::traits::soft_delete::SoftDeleteModel;
 use crate::{AppError, events};
 
 #[derive(InputObject, Validate)]
@@ -145,24 +144,18 @@ impl SaveAnimeAction {
     pub async fn delete(
         ctx: &AppContext,
         anime: anime::Model,
-        is_force_delete: bool,
         user: &CurrentUser,
     ) -> Result<(), AppError> {
         events::dispatch(
             ctx,
             AnimeDeleting {
                 anime: anime.clone(),
-                is_force_deleting: is_force_delete,
                 user: Some(user.clone()),
             },
         )
         .await;
 
-        if is_force_delete {
-            anime.delete(&ctx.db).await?;
-        } else {
-            anime.soft_delete(&ctx.db).await?;
-        }
+        anime.delete(&ctx.db).await?;
 
         Ok(())
     }

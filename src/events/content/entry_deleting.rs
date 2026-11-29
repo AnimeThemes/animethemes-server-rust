@@ -11,7 +11,6 @@ use crate::typesense::documents::entry_document::EntryDocument;
 #[derive(Debug, Clone)]
 pub struct EntryDeleting {
     pub entry: entry::Model,
-    pub is_force_deleting: bool,
     pub user: Option<CurrentUser>,
 }
 

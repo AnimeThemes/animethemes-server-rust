@@ -11,7 +11,6 @@ use crate::typesense::documents::anime_document::AnimeDocument;
 #[derive(Debug, Clone)]
 pub struct AnimeDeleting {
     pub anime: anime::Model,
-    pub is_force_deleting: bool,
     pub user: Option<CurrentUser>,
 }
 

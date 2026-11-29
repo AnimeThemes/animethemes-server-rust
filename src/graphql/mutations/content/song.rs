@@ -55,12 +55,7 @@ impl SongMutation {
         Ok(song.into())
     }
 
-    async fn delete_song(
-        &self,
-        ctx: &Context<'_>,
-        id: u64,
-        #[graphql(default = false)] force_delete: bool,
-    ) -> Result<bool> {
+    async fn delete_song(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<CurrentUser>()
             .map_err(|_| Error::from(AppError::Unauthenticated))?;
@@ -76,14 +71,9 @@ impl SongMutation {
             .authorize()
             .extend()?;
 
-        SaveSongAction::delete(
-            ctx.data_unchecked::<AppContext>(),
-            song,
-            force_delete,
-            &user,
-        )
-        .await
-        .extend()?;
+        SaveSongAction::delete(ctx.data_unchecked::<AppContext>(), song, &user)
+            .await
+            .extend()?;
 
         Ok(true)
     }
