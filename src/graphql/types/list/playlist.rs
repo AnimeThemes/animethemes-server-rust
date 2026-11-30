@@ -6,11 +6,11 @@ use crate::entities::list::playlist::{self};
 use crate::enums::LocalizedEnum;
 use crate::enums::list::playlistvisibility::PlaylistVisibility;
 use crate::graphql::enums::sort::list::track_sort::PlaylistTrackSort;
+use crate::graphql::loaders::content::global::user::UserLoader;
 use crate::graphql::loaders::list::playlist::playlist_tracks::{
     PlaylistTracksLoader, PlaylistTracksLoaderKey, PlaylistTracksLoaderQuery,
 };
 use crate::graphql::loaders::list::playlist::playlist_tracks_count::PlaylistTracksCountLoader;
-use crate::graphql::loaders::list::playlist::playlist_user::PlaylistUserLoader;
 use crate::graphql::types::auth::user::User;
 use crate::graphql::types::list::track::PlaylistTrack;
 use crate::middlewares::current_user::CurrentUser;
@@ -73,7 +73,7 @@ impl Playlist {
     }
 
     async fn user(&self, ctx: &Context<'_>) -> Result<User> {
-        let loader = ctx.data_unchecked::<DataLoader<PlaylistUserLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<UserLoader>>();
 
         Ok(loader
             .load_one(self.user_id)

@@ -207,6 +207,7 @@ impl Anime {
                 series.id,
                 series.into(),
                 AnimeSeriesEdgeFields {
+                    id: pivot.id,
                     created_at: pivot.created_at,
                     updated_at: pivot.updated_at,
                 },
@@ -240,6 +241,7 @@ impl Anime {
                 studio.id,
                 studio.into(),
                 AnimeStudioEdgeFields {
+                    id: pivot.id,
                     created_at: pivot.created_at,
                     updated_at: pivot.updated_at,
                 },

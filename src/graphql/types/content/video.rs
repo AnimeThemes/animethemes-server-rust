@@ -6,14 +6,14 @@ use crate::entities::content::video::{self};
 use crate::enums::LocalizedEnum;
 use crate::enums::content::videooverlap::VideoOverlap;
 use crate::enums::content::videosource::VideoSource;
-use crate::graphql::loaders::content::video::video_audio::VideoAudioLoader;
+use crate::graphql::loaders::content::global::audio::AudioLoader;
 use crate::graphql::loaders::content::video::video_entries::VideoThemeEntriesLoader;
 use crate::graphql::loaders::content::video::video_script::VideoScriptLoader;
 use crate::graphql::loaders::content::video::video_tracks::VideoTracksLoader;
 use crate::graphql::types::content::audio::Audio;
 use crate::graphql::types::content::entry::Entry;
 use crate::graphql::types::content::entry_video::{
-    VideoEntryConnection, VideoEntryEdge, VideoEntryEdgeFields,
+    EntryVideoEdgeFields, VideoEntryConnection, VideoEntryEdge,
 };
 use crate::graphql::types::content::videoscript::VideoScript;
 use crate::graphql::types::list::track::PlaylistTrack;
@@ -72,7 +72,7 @@ impl Video {
             u64,
             Entry,
             EmptyFields,
-            VideoEntryEdgeFields,
+            EntryVideoEdgeFields,
             VideoEntryConnection,
             VideoEntryEdge,
         >,
@@ -87,7 +87,8 @@ impl Video {
             connection.edges.push(Edge::with_additional_fields(
                 model.id,
                 model.into(),
-                VideoEntryEdgeFields {
+                EntryVideoEdgeFields {
+                    id: pivot.id,
                     created_at: pivot.created_at,
                     updated_at: pivot.updated_at,
                 },
@@ -102,7 +103,7 @@ impl Video {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<VideoAudioLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<AudioLoader>>();
 
         Ok(loader.load_one(audio_id).await?.map(Into::into))
     }

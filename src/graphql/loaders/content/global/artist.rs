@@ -5,11 +5,11 @@ use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
 use crate::entities::content::artist;
 
-pub struct ThemeStaffArtistLoader {
+pub struct ArtistLoader {
     pub db: DatabaseConnection,
 }
 
-impl Loader<u64> for ThemeStaffArtistLoader {
+impl Loader<u64> for ArtistLoader {
     type Value = artist::Model;
     type Error = sea_orm::DbErr;
 

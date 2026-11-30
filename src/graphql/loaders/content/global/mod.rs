@@ -1,0 +1,13 @@
+pub mod anime;
+pub mod artist;
+pub mod audio;
+pub mod entry;
+pub mod page;
+pub mod playlist;
+pub mod series;
+pub mod song;
+pub mod studio;
+pub mod theme;
+pub mod themegroup;
+pub mod user;
+pub mod video;

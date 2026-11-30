@@ -7,8 +7,8 @@ use crate::entities::content::{entry, video};
 #[sea_orm(table_name = "entry_video")]
 pub struct Model {
     #[sea_orm(primary_key)]
+    pub id: u64,
     pub entry_id: u64,
-    #[sea_orm(primary_key)]
     pub video_id: u64,
     #[sea_orm(column_type = "Timestamp")]
     pub created_at: time::OffsetDateTime,

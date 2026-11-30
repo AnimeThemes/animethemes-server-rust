@@ -5,9 +5,9 @@ use crate::entities::content::theme;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::themetype::ThemeType;
 use crate::graphql::loaders::content::anime::theme_entries::ThemeEntriesLoader;
-use crate::graphql::loaders::content::theme::theme_anime::ThemeAnimeLoader;
-use crate::graphql::loaders::content::theme::theme_group::ThemeGroupLoader;
-use crate::graphql::loaders::content::theme::theme_song::ThemeSongLoader;
+use crate::graphql::loaders::content::global::anime::AnimeLoader;
+use crate::graphql::loaders::content::global::song::SongLoader;
+use crate::graphql::loaders::content::global::themegroup::ThemeGroupLoader;
 use crate::graphql::loaders::content::theme::theme_staffs::ThemeStaffsLoader;
 use crate::graphql::types::content::anime::Anime;
 use crate::graphql::types::content::entry::Entry;
@@ -42,7 +42,7 @@ pub struct Theme {
 #[ComplexObject]
 impl Theme {
     async fn anime(&self, ctx: &Context<'_>) -> Result<Anime> {
-        let loader = ctx.data_unchecked::<DataLoader<ThemeAnimeLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<AnimeLoader>>();
 
         let anime = loader
             .load_one(self.anime_id)
@@ -65,7 +65,7 @@ impl Theme {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<ThemeSongLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<SongLoader>>();
 
         Ok(loader.load_one(song_id).await?.map(Into::into))
     }

@@ -3,19 +3,19 @@ use std::collections::HashMap;
 use async_graphql::dataloader::Loader;
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
-use crate::entities::content::audio;
+use crate::entities::content::entry;
 
-pub struct VideoAudioLoader {
+pub struct EntryLoader {
     pub db: DatabaseConnection,
 }
 
-impl Loader<u64> for VideoAudioLoader {
-    type Value = audio::Model;
+impl Loader<u64> for EntryLoader {
+    type Value = entry::Model;
     type Error = sea_orm::DbErr;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = audio::Entity::find()
-            .filter(audio::Column::Id.is_in(keys.iter().copied()))
+        let models = entry::Entity::find()
+            .filter(entry::Column::Id.is_in(keys.iter().copied()))
             .all(&self.db)
             .await?;
 

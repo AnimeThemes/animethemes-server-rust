@@ -1,16 +1,25 @@
 use async_graphql::connection::{ConnectionNameType, EdgeNameType};
-use async_graphql::{Object, OutputType, Result};
+use async_graphql::dataloader::DataLoader;
+use async_graphql::{ComplexObject, Context, OutputType, Result, SimpleObject};
 
+use crate::entities::content::anime_studios;
+use crate::graphql::loaders::content::global::anime::AnimeLoader;
+use crate::graphql::loaders::content::global::studio::StudioLoader;
+use crate::graphql::types::content::anime::Anime;
+use crate::graphql::types::content::studio::Studio;
 use crate::graphql::utils::format_datetime;
 
+#[derive(SimpleObject)]
+#[graphql(complex)]
 pub struct AnimeStudioEdgeFields {
-    /// The date that the resource was created
+    pub id: u64,
+    #[graphql(skip)]
     pub created_at: time::OffsetDateTime,
-    /// The date that the resource was updated
+    #[graphql(skip)]
     pub updated_at: time::OffsetDateTime,
 }
 
-#[Object]
+#[ComplexObject]
 impl AnimeStudioEdgeFields {
     async fn created_at(
         &self,
@@ -27,6 +36,51 @@ impl AnimeStudioEdgeFields {
     }
 }
 
+#[derive(SimpleObject)]
+#[graphql(complex)]
+pub struct AnimeStudio {
+    pub id: u64,
+    #[graphql(skip)]
+    pub anime_id: u64,
+    #[graphql(skip)]
+    pub studio_id: u64,
+}
+
+#[ComplexObject]
+impl AnimeStudio {
+    async fn anime(&self, ctx: &Context<'_>) -> Result<Anime> {
+        let loader = ctx.data_unchecked::<DataLoader<AnimeLoader>>();
+
+        let model = loader
+            .load_one(self.anime_id)
+            .await?
+            .ok_or("Anime not found")?;
+
+        Ok(model.into())
+    }
+
+    async fn studio(&self, ctx: &Context<'_>) -> Result<Studio> {
+        let loader = ctx.data_unchecked::<DataLoader<StudioLoader>>();
+
+        let model = loader
+            .load_one(self.studio_id)
+            .await?
+            .ok_or("Studio not found")?;
+
+        Ok(model.into())
+    }
+}
+
+impl From<anime_studios::Model> for AnimeStudio {
+    fn from(model: anime_studios::Model) -> Self {
+        Self {
+            id: model.id,
+            anime_id: model.anime_id,
+            studio_id: model.studio_id,
+        }
+    }
+}
+
 pub struct AnimeStudioEdge;
 
 impl EdgeNameType for AnimeStudioEdge {
@@ -40,5 +94,21 @@ pub struct AnimeStudioConnection;
 impl ConnectionNameType for AnimeStudioConnection {
     fn type_name<T: OutputType>() -> String {
         "AnimeStudioConnection".to_string()
+    }
+}
+
+pub struct StudioAnimeEdge;
+
+impl EdgeNameType for StudioAnimeEdge {
+    fn type_name<T: OutputType>() -> String {
+        "StudioAnimeEdge".to_string()
+    }
+}
+
+pub struct StudioAnimeConnection;
+
+impl ConnectionNameType for StudioAnimeConnection {
+    fn type_name<T: OutputType>() -> String {
+        "StudioAnimeConnection".to_string()
     }
 }

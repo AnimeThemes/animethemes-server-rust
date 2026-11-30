@@ -14,7 +14,6 @@ pub mod series;
 pub mod song;
 pub mod song_staff;
 pub mod studio;
-pub mod studio_anime;
 pub mod synonym;
 pub mod theme;
 pub mod theme_staff;

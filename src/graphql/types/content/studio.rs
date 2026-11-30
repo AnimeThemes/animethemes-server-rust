@@ -7,6 +7,9 @@ use crate::graphql::loaders::content::studio::studio_anime::StudioAnimeLoader;
 use crate::graphql::loaders::content::studio::studio_images::StudioImagesLoader;
 use crate::graphql::loaders::content::studio::studio_resources::StudioResourcesLoader;
 use crate::graphql::types::content::anime::Anime;
+use crate::graphql::types::content::anime_studios::{
+    AnimeStudioEdgeFields, StudioAnimeConnection, StudioAnimeEdge,
+};
 use crate::graphql::types::content::image::Image;
 use crate::graphql::types::content::imageable::{
     ImageableConnection, ImageableEdge, ImageableEdgeFields,
@@ -14,9 +17,6 @@ use crate::graphql::types::content::imageable::{
 use crate::graphql::types::content::resource::ExternalResource;
 use crate::graphql::types::content::resourceable::{
     ResourceableConnection, ResourceableEdge, ResourceableEdgeFields,
-};
-use crate::graphql::types::content::studio_anime::{
-    StudioAnimeConnection, StudioAnimeEdge, StudioAnimeEdgeFields,
 };
 
 /// Represents a company that produces anime.
@@ -48,7 +48,7 @@ impl Studio {
             u64,
             Anime,
             EmptyFields,
-            StudioAnimeEdgeFields,
+            AnimeStudioEdgeFields,
             StudioAnimeConnection,
             StudioAnimeEdge,
         >,
@@ -63,7 +63,8 @@ impl Studio {
             connection.edges.push(Edge::with_additional_fields(
                 anime.id,
                 anime.into(),
-                StudioAnimeEdgeFields {
+                AnimeStudioEdgeFields {
+                    id: pivot.id,
                     created_at: pivot.created_at,
                     updated_at: pivot.updated_at,
                 },

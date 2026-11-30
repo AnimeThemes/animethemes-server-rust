@@ -3,9 +3,9 @@ use async_graphql::{ComplexObject, Context, Error, Result, SimpleObject};
 
 use crate::AppError;
 use crate::entities::admin::featuredtheme;
-use crate::graphql::loaders::admin::featuredtheme_entry::FeaturedEntryLoader;
-use crate::graphql::loaders::admin::featuredtheme_user::FeaturedThemeUserLoader;
-use crate::graphql::loaders::admin::featuredtheme_video::FeaturedThemeVideoLoader;
+use crate::graphql::loaders::content::global::entry::EntryLoader;
+use crate::graphql::loaders::content::global::user::UserLoader;
+use crate::graphql::loaders::content::global::video::VideoLoader;
 use crate::graphql::types::auth::user::User;
 use crate::graphql::types::content::entry::Entry;
 use crate::graphql::types::content::video::Video;
@@ -48,7 +48,7 @@ impl CurrentFeaturedTheme {
     }
 
     async fn entry(&self, ctx: &Context<'_>) -> Result<Entry> {
-        let loader = ctx.data_unchecked::<DataLoader<FeaturedEntryLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<EntryLoader>>();
 
         let model = loader
             .load_one(self.entry_id)
@@ -59,7 +59,7 @@ impl CurrentFeaturedTheme {
     }
 
     async fn video(&self, ctx: &Context<'_>) -> Result<Video> {
-        let loader = ctx.data_unchecked::<DataLoader<FeaturedThemeVideoLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<VideoLoader>>();
 
         let model = loader
             .load_one(self.video_id)
@@ -74,7 +74,7 @@ impl CurrentFeaturedTheme {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<FeaturedThemeUserLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<UserLoader>>();
 
         Ok(loader.load_one(user_id).await?.map(Into::into))
     }

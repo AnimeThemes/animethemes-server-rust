@@ -1,17 +1,21 @@
 use async_graphql::connection::{ConnectionNameType, EdgeNameType};
-use async_graphql::{Object, OutputType, Result};
+use async_graphql::{ComplexObject, OutputType, Result, SimpleObject};
 
 use crate::graphql::utils::format_datetime;
 
+#[derive(SimpleObject)]
+#[graphql(complex)]
 pub struct EntryVideoEdgeFields {
-    /// The date that the resource was created
+    pub id: u64,
+    #[graphql(skip)]
     pub created_at: time::OffsetDateTime,
-    /// The date that the resource was updated
+    #[graphql(skip)]
     pub updated_at: time::OffsetDateTime,
 }
 
-#[Object]
+#[ComplexObject]
 impl EntryVideoEdgeFields {
+    /// The date that the resource was created
     async fn created_at(
         &self,
         #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
@@ -19,6 +23,7 @@ impl EntryVideoEdgeFields {
         format_datetime(&self.created_at, &format)
     }
 
+    /// The date that the resource was updated
     async fn updated_at(
         &self,
         #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
@@ -40,30 +45,6 @@ pub struct EntryVideoConnection;
 impl ConnectionNameType for EntryVideoConnection {
     fn type_name<T: OutputType>() -> String {
         "EntryVideoConnection".to_string()
-    }
-}
-
-pub struct VideoEntryEdgeFields {
-    /// The date that the resource was created
-    pub created_at: time::OffsetDateTime,
-    /// The date that the resource was updated
-    pub updated_at: time::OffsetDateTime,
-}
-
-#[Object]
-impl VideoEntryEdgeFields {
-    async fn created_at(
-        &self,
-        #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
-    ) -> Result<String> {
-        format_datetime(&self.created_at, &format)
-    }
-
-    async fn updated_at(
-        &self,
-        #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
-    ) -> Result<String> {
-        format_datetime(&self.updated_at, &format)
     }
 }
 

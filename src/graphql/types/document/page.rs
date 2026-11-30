@@ -2,7 +2,7 @@ use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
 use crate::entities::document::page;
-use crate::graphql::loaders::document::page_page::PagePageLoader;
+use crate::graphql::loaders::content::global::page::PageLoader;
 use crate::graphql::utils::format_datetime;
 
 /// Represents a static markdown page used for guides and other documentation.
@@ -52,7 +52,7 @@ impl Page {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<PagePageLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<PageLoader>>();
 
         Ok(loader.load_one(previous_id).await?.map(Into::into))
     }
@@ -62,7 +62,7 @@ impl Page {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<PagePageLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<PageLoader>>();
 
         Ok(loader.load_one(next_id).await?.map(Into::into))
     }
