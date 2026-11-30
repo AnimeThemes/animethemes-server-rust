@@ -6,7 +6,7 @@ use crate::entities::content::series;
 use crate::graphql::loaders::content::series::series_anime::SeriesAnimeLoader;
 use crate::graphql::types::content::anime::Anime;
 use crate::graphql::types::content::anime_series::{
-    SeriesAnimeConnection, SeriesAnimeEdge, SeriesAnimeEdgeFields,
+    AnimeSeriesEdgeFields, SeriesAnimeConnection, SeriesAnimeEdge,
 };
 
 #[derive(SimpleObject)]
@@ -51,7 +51,7 @@ impl Series {
             u64,
             Anime,
             EmptyFields,
-            SeriesAnimeEdgeFields,
+            AnimeSeriesEdgeFields,
             SeriesAnimeConnection,
             SeriesAnimeEdge,
         >,
@@ -66,7 +66,8 @@ impl Series {
             connection.edges.push(Edge::with_additional_fields(
                 series.id,
                 series.into(),
-                SeriesAnimeEdgeFields {
+                AnimeSeriesEdgeFields {
+                    id: pivot.id,
                     created_at: pivot.created_at,
                     updated_at: pivot.updated_at,
                 },

@@ -19,3 +19,17 @@ pub fn validate_required_string(
         );
     }
 }
+
+pub fn validate_required_int(
+    errors: &mut ValidationErrors,
+    field: &'static str,
+    value: Option<&i32>,
+    message: &'static str,
+) {
+    if value.is_none() {
+        errors.add(
+            field,
+            ValidationError::new("required").with_message(message.into()),
+        );
+    }
+}

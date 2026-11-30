@@ -2,8 +2,8 @@ use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
 use crate::entities::content::theme_staff;
-use crate::graphql::loaders::content::themestaff::themestaff_artist::ThemeStaffArtistLoader;
-use crate::graphql::loaders::content::themestaff::themestaff_theme::ThemeStaffThemeLoader;
+use crate::graphql::loaders::content::global::artist::ArtistLoader;
+use crate::graphql::loaders::content::global::theme::ThemeLoader;
 use crate::graphql::types::content::artist::Artist;
 use crate::graphql::types::content::theme::Theme;
 
@@ -28,7 +28,7 @@ pub struct ThemeStaff {
 #[ComplexObject]
 impl ThemeStaff {
     async fn artist(&self, ctx: &Context<'_>) -> Result<Artist> {
-        let loader = ctx.data_unchecked::<DataLoader<ThemeStaffArtistLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<ArtistLoader>>();
 
         let model = loader
             .load_one(self.artist_id)
@@ -39,7 +39,7 @@ impl ThemeStaff {
     }
 
     async fn theme(&self, ctx: &Context<'_>) -> Result<Theme> {
-        let loader = ctx.data_unchecked::<DataLoader<ThemeStaffThemeLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<ThemeLoader>>();
 
         let model = loader
             .load_one(self.theme_id)

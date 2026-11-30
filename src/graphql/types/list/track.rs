@@ -3,9 +3,9 @@ use async_graphql::{ComplexObject, Context, Error, Result, SimpleObject};
 
 use crate::AppError;
 use crate::entities::list::track;
-use crate::graphql::loaders::list::playlist::track_entry::TrackEntryLoader;
-use crate::graphql::loaders::list::playlist::track_playlist::TrackPlaylistLoader;
-use crate::graphql::loaders::list::playlist::track_video::TrackVideoLoader;
+use crate::graphql::loaders::content::global::entry::EntryLoader;
+use crate::graphql::loaders::content::global::playlist::PlaylistLoader;
+use crate::graphql::loaders::content::global::video::VideoLoader;
 use crate::graphql::types::content::entry::Entry;
 use crate::graphql::types::content::video::Video;
 use crate::graphql::types::list::playlist::Playlist;
@@ -34,7 +34,7 @@ pub struct PlaylistTrack {
 #[ComplexObject]
 impl PlaylistTrack {
     async fn playlist(&self, ctx: &Context<'_>) -> Result<Playlist> {
-        let loader = ctx.data_unchecked::<DataLoader<TrackPlaylistLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<PlaylistLoader>>();
 
         Ok(loader
             .load_one(self.playlist_id)
@@ -44,7 +44,7 @@ impl PlaylistTrack {
     }
 
     async fn entry(&self, ctx: &Context<'_>) -> Result<Entry> {
-        let loader = ctx.data_unchecked::<DataLoader<TrackEntryLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<EntryLoader>>();
 
         Ok(loader
             .load_one(self.entry_id)
@@ -54,7 +54,7 @@ impl PlaylistTrack {
     }
 
     async fn video(&self, ctx: &Context<'_>) -> Result<Video> {
-        let loader = ctx.data_unchecked::<DataLoader<TrackVideoLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<VideoLoader>>();
 
         Ok(loader
             .load_one(self.video_id)

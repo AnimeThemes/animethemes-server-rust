@@ -2,9 +2,8 @@ use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
 use crate::entities::content::song_staff;
-use crate::graphql::loaders::content::songstaff::songstaff_artist::SongStaffArtistLoader;
-use crate::graphql::loaders::content::songstaff::songstaff_member::SongStaffMemberLoader;
-use crate::graphql::loaders::content::songstaff::songstaff_song::SongStaffSongLoader;
+use crate::graphql::loaders::content::global::artist::ArtistLoader;
+use crate::graphql::loaders::content::global::song::SongLoader;
 use crate::graphql::types::content::artist::Artist;
 use crate::graphql::types::content::song::Song;
 
@@ -37,7 +36,7 @@ pub struct SongStaff {
 #[ComplexObject]
 impl SongStaff {
     async fn artist(&self, ctx: &Context<'_>) -> Result<Artist> {
-        let loader = ctx.data_unchecked::<DataLoader<SongStaffArtistLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<ArtistLoader>>();
 
         let artist = loader
             .load_one(self.artist_id)
@@ -52,13 +51,13 @@ impl SongStaff {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<SongStaffMemberLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<ArtistLoader>>();
 
         Ok(loader.load_one(member_id).await?.map(Into::into))
     }
 
     async fn song(&self, ctx: &Context<'_>) -> Result<Song> {
-        let loader = ctx.data_unchecked::<DataLoader<SongStaffSongLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<SongLoader>>();
 
         let song = loader
             .load_one(self.song_id)

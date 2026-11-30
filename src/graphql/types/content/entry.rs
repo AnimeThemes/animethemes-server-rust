@@ -3,8 +3,8 @@ use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
 use crate::entities::content::entry;
-use crate::graphql::loaders::content::entry::entry_theme::EntryThemeLoader;
 use crate::graphql::loaders::content::entry::entry_videos::EntryVideosLoader;
+use crate::graphql::loaders::content::global::theme::ThemeLoader;
 use crate::graphql::types::content::entry_video::{
     EntryVideoConnection, EntryVideoEdge, EntryVideoEdgeFields,
 };
@@ -40,7 +40,7 @@ pub struct Entry {
 #[ComplexObject]
 impl Entry {
     async fn theme(&self, ctx: &Context<'_>) -> Result<Theme> {
-        let loader = ctx.data_unchecked::<DataLoader<EntryThemeLoader>>();
+        let loader = ctx.data_unchecked::<DataLoader<ThemeLoader>>();
 
         let theme = loader
             .load_one(self.theme_id)
@@ -74,6 +74,7 @@ impl Entry {
                 video.id,
                 video.into(),
                 EntryVideoEdgeFields {
+                    id: pivot.id,
                     created_at: pivot.created_at,
                     updated_at: pivot.updated_at,
                 },

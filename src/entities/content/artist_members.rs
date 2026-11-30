@@ -7,8 +7,8 @@ use crate::entities::content::artist;
 #[sea_orm(table_name = "artist_member")]
 pub struct Model {
     #[sea_orm(primary_key)]
+    pub id: u64,
     pub artist_id: u64,
-    #[sea_orm(primary_key)]
     pub member_id: u64,
     pub alias: Option<String>,
     pub r#as: Option<String>,

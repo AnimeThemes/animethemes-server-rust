@@ -5,9 +5,6 @@ use async_graphql::dataloader::DataLoader;
 use async_graphql::{EmptySubscription, SchemaBuilder};
 use sea_orm::DatabaseConnection;
 
-use crate::graphql::loaders::admin::featuredtheme_entry::FeaturedEntryLoader;
-use crate::graphql::loaders::admin::featuredtheme_user::FeaturedThemeUserLoader;
-use crate::graphql::loaders::admin::featuredtheme_video::FeaturedThemeVideoLoader;
 use crate::graphql::loaders::auth::user::user_favorites::UserFavoritesLoader;
 use crate::graphql::loaders::auth::user::user_playlists::UserPlaylistsLoader;
 use crate::graphql::loaders::auth::user::user_ratings::UserRatingsLoader;
@@ -28,35 +25,33 @@ use crate::graphql::loaders::content::artist::artist_resources::ArtistResourcesL
 use crate::graphql::loaders::content::artist::artist_songstaffs::ArtistSongStaffsLoader;
 use crate::graphql::loaders::content::artist::artist_synonyms::ArtistSynonymsLoader;
 use crate::graphql::loaders::content::artist::artist_themestaffs::ArtistThemeStaffsLoader;
-use crate::graphql::loaders::content::entry::entry_theme::EntryThemeLoader;
 use crate::graphql::loaders::content::entry::entry_videos::EntryVideosLoader;
+use crate::graphql::loaders::content::global::anime::AnimeLoader;
+use crate::graphql::loaders::content::global::artist::ArtistLoader;
+use crate::graphql::loaders::content::global::audio::AudioLoader;
+use crate::graphql::loaders::content::global::entry::EntryLoader;
+use crate::graphql::loaders::content::global::page::PageLoader;
+use crate::graphql::loaders::content::global::playlist::PlaylistLoader;
+use crate::graphql::loaders::content::global::series::SeriesLoader;
+use crate::graphql::loaders::content::global::song::SongLoader;
+use crate::graphql::loaders::content::global::studio::StudioLoader;
+use crate::graphql::loaders::content::global::theme::ThemeLoader;
+use crate::graphql::loaders::content::global::themegroup::ThemeGroupLoader;
+use crate::graphql::loaders::content::global::user::UserLoader;
+use crate::graphql::loaders::content::global::video::VideoLoader;
 use crate::graphql::loaders::content::series::series_anime::SeriesAnimeLoader;
 use crate::graphql::loaders::content::song::song_resources::SongResourcesLoader;
 use crate::graphql::loaders::content::song::song_staffs::SongStaffsLoader;
 use crate::graphql::loaders::content::song::song_themes::SongThemesLoader;
-use crate::graphql::loaders::content::songstaff::songstaff_artist::SongStaffArtistLoader;
-use crate::graphql::loaders::content::songstaff::songstaff_member::SongStaffMemberLoader;
-use crate::graphql::loaders::content::songstaff::songstaff_song::SongStaffSongLoader;
 use crate::graphql::loaders::content::studio::studio_anime::StudioAnimeLoader;
 use crate::graphql::loaders::content::studio::studio_images::StudioImagesLoader;
 use crate::graphql::loaders::content::studio::studio_resources::StudioResourcesLoader;
-use crate::graphql::loaders::content::theme::theme_anime::ThemeAnimeLoader;
-use crate::graphql::loaders::content::theme::theme_group::ThemeGroupLoader;
-use crate::graphql::loaders::content::theme::theme_song::ThemeSongLoader;
 use crate::graphql::loaders::content::theme::theme_staffs::ThemeStaffsLoader;
-use crate::graphql::loaders::content::themestaff::themestaff_artist::ThemeStaffArtistLoader;
-use crate::graphql::loaders::content::themestaff::themestaff_theme::ThemeStaffThemeLoader;
-use crate::graphql::loaders::content::video::video_audio::VideoAudioLoader;
 use crate::graphql::loaders::content::video::video_entries::VideoThemeEntriesLoader;
 use crate::graphql::loaders::content::video::video_script::VideoScriptLoader;
 use crate::graphql::loaders::content::video::video_tracks::VideoTracksLoader;
-use crate::graphql::loaders::document::page_page::PagePageLoader;
 use crate::graphql::loaders::list::playlist::playlist_tracks::PlaylistTracksLoader;
 use crate::graphql::loaders::list::playlist::playlist_tracks_count::PlaylistTracksCountLoader;
-use crate::graphql::loaders::list::playlist::playlist_user::PlaylistUserLoader;
-use crate::graphql::loaders::list::playlist::track_entry::TrackEntryLoader;
-use crate::graphql::loaders::list::playlist::track_playlist::TrackPlaylistLoader;
-use crate::graphql::loaders::list::playlist::track_video::TrackVideoLoader;
 use crate::graphql::loaders::user::favorite::favorite_entry::FavoriteEntryLoader;
 use crate::graphql::loaders::user::favorite::favorite_user::FavoriteUserLoader;
 use crate::graphql::loaders::user::rating::rating_entry::RatingEntryLoader;
@@ -82,9 +77,19 @@ pub trait RegisterLoaders {
 
 impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription> {
     fn register_loaders(self, db: DatabaseConnection) -> Self {
-        self.data(loader(FeaturedEntryLoader { db: db.clone() }))
-            .data(loader(FeaturedThemeUserLoader { db: db.clone() }))
-            .data(loader(FeaturedThemeVideoLoader { db: db.clone() }))
+        self.data(loader(AnimeLoader { db: db.clone() }))
+            .data(loader(ArtistLoader { db: db.clone() }))
+            .data(loader(AudioLoader { db: db.clone() }))
+            .data(loader(EntryLoader { db: db.clone() }))
+            .data(loader(PageLoader { db: db.clone() }))
+            .data(loader(PlaylistLoader { db: db.clone() }))
+            .data(loader(SeriesLoader { db: db.clone() }))
+            .data(loader(SongLoader { db: db.clone() }))
+            .data(loader(StudioLoader { db: db.clone() }))
+            .data(loader(ThemeLoader { db: db.clone() }))
+            .data(loader(ThemeGroupLoader { db: db.clone() }))
+            .data(loader(UserLoader { db: db.clone() }))
+            .data(loader(VideoLoader { db: db.clone() }))
             .data(loader(UserPlaylistsLoader { db: db.clone() }))
             .data(loader(UserRatingsLoader { db: db.clone() }))
             .data(loader(UserRolesLoader { db: db.clone() }))
@@ -97,11 +102,7 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(FavoriteUserLoader { db: db.clone() }))
             .data(loader(AnimeSynonymsLoader { db: db.clone() }))
             .data(loader(ThemesLoader { db: db.clone() }))
-            .data(loader(ThemeAnimeLoader { db: db.clone() }))
-            .data(loader(ThemeSongLoader { db: db.clone() }))
-            .data(loader(ThemeGroupLoader { db: db.clone() }))
             .data(loader(ThemeEntriesLoader { db: db.clone() }))
-            .data(loader(EntryThemeLoader { db: db.clone() }))
             .data(loader(EntryVideosLoader { db: db.clone() }))
             .data(loader(AnimeResourcesLoader { db: db.clone() }))
             .data(loader(AnimeImagesLoader { db: db.clone() }))
@@ -122,22 +123,11 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(StudioAnimeLoader { db: db.clone() }))
             .data(loader(StudioResourcesLoader { db: db.clone() }))
             .data(loader(StudioImagesLoader { db: db.clone() }))
-            .data(loader(SongStaffArtistLoader { db: db.clone() }))
-            .data(loader(SongStaffMemberLoader { db: db.clone() }))
-            .data(loader(SongStaffSongLoader { db: db.clone() }))
             .data(loader(ThemeStaffsLoader { db: db.clone() }))
-            .data(loader(ThemeStaffArtistLoader { db: db.clone() }))
-            .data(loader(ThemeStaffThemeLoader { db: db.clone() }))
             .data(loader(VideoThemeEntriesLoader { db: db.clone() }))
-            .data(loader(VideoAudioLoader { db: db.clone() }))
             .data(loader(VideoScriptLoader { db: db.clone() }))
             .data(loader(VideoTracksLoader { db: db.clone() }))
-            .data(loader(PlaylistUserLoader { db: db.clone() }))
             .data(loader(PlaylistTracksLoader { db: db.clone() }))
             .data(loader(PlaylistTracksCountLoader { db: db.clone() }))
-            .data(loader(TrackPlaylistLoader { db: db.clone() }))
-            .data(loader(TrackEntryLoader { db: db.clone() }))
-            .data(loader(TrackVideoLoader { db: db.clone() }))
-            .data(loader(PagePageLoader { db: db.clone() }))
     }
 }

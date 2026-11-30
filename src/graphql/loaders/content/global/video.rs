@@ -3,19 +3,19 @@ use std::collections::HashMap;
 use async_graphql::dataloader::Loader;
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
-use crate::entities::content::theme;
+use crate::entities::content::video;
 
-pub struct EntryThemeLoader {
+pub struct VideoLoader {
     pub db: DatabaseConnection,
 }
 
-impl Loader<u64> for EntryThemeLoader {
-    type Value = theme::Model;
+impl Loader<u64> for VideoLoader {
+    type Value = video::Model;
     type Error = sea_orm::DbErr;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = theme::Entity::find()
-            .filter(theme::Column::Id.is_in(keys.iter().copied()))
+        let models = video::Entity::find()
+            .filter(video::Column::Id.is_in(keys.iter().copied()))
             .all(&self.db)
             .await?;
 
