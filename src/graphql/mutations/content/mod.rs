@@ -6,3 +6,4 @@ pub mod song;
 pub mod songstaff;
 pub mod studio;
 pub mod theme;
+pub mod themegroup;

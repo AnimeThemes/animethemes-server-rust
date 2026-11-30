@@ -22,3 +22,6 @@ pub mod studio_updated;
 pub mod theme_created;
 pub mod theme_deleting;
 pub mod theme_updated;
+pub mod themegroup_created;
+pub mod themegroup_deleting;
+pub mod themegroup_updated;
