@@ -17,7 +17,15 @@ impl Policy<(&page::Model, &Vec<(page_roles::Model, role::Model)>)> for PagePoli
         match action {
             PolicyAction::ViewAny => Self::view_any(),
             PolicyAction::View => Self::view(user, model.expect("Model expected")),
-            _ => PolicyResponse::Deny,
+            PolicyAction::Create => Self::create(user.expect("Unauthenticated")),
+            PolicyAction::Update => Self::update(
+                user.expect("Unauthenticated"),
+                model.expect("Model expected"),
+            ),
+            PolicyAction::Delete => Self::delete(
+                user.expect("Unauthenticated"),
+                model.expect("Model expected"),
+            ),
         }
     }
 }
@@ -49,6 +57,42 @@ impl PagePolicy {
                     .collect::<Vec<_>>(),
             )
         {
+            return PolicyResponse::Allow;
+        }
+
+        PolicyResponse::DenyAsNotFound
+    }
+
+    fn create(user: &CurrentUser) -> PolicyResponse {
+        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
+
+        if has_role {
+            return PolicyResponse::Allow;
+        }
+
+        PolicyResponse::Deny
+    }
+
+    fn update(
+        user: &CurrentUser,
+        _models: (&page::Model, &Vec<(page_roles::Model, role::Model)>),
+    ) -> PolicyResponse {
+        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
+
+        if has_role {
+            return PolicyResponse::Allow;
+        }
+
+        PolicyResponse::DenyAsNotFound
+    }
+
+    fn delete(
+        user: &CurrentUser,
+        _models: (&page::Model, &Vec<(page_roles::Model, role::Model)>),
+    ) -> PolicyResponse {
+        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
+
+        if has_role {
             return PolicyResponse::Allow;
         }
 
