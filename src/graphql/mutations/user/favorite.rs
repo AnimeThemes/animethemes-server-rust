@@ -1,10 +1,10 @@
-use async_graphql::{Context, Error, Object, OneofObject, Result, ResultExt};
+use async_graphql::{Context, Error, Object, Result, ResultExt};
 use loco_rs::app::AppContext;
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
 use crate::AppError;
 use crate::actions::entities::user::favorite::{
-    self as FavoriteActions, FavoriteAction, ToggleFavoriteActionParameters,
+    FavoriteAction, FavoriteableType, ToggleFavoriteActionParameters,
     UpdateFavoriteActionParameters,
 };
 use crate::entities::user::favorite;
@@ -12,19 +12,6 @@ use crate::graphql::types::user::favorite::Favorite;
 use crate::middlewares::current_user::CurrentUser;
 use crate::policies::user::favorite::FavoritePolicy;
 use crate::policies::{Policy, PolicyAction};
-
-#[derive(OneofObject)]
-enum FavoriteableType {
-    Entry(u64),
-}
-
-impl Into<FavoriteActions::FavoriteableType> for FavoriteableType {
-    fn into(self) -> FavoriteActions::FavoriteableType {
-        match self {
-            FavoriteableType::Entry(id) => FavoriteActions::FavoriteableType::Entry(id),
-        }
-    }
-}
 
 #[derive(Default)]
 pub struct FavoriteMutation;
@@ -48,7 +35,7 @@ impl FavoriteMutation {
         let model = FavoriteAction::toggle(
             ctx.data_unchecked::<AppContext>(),
             ToggleFavoriteActionParameters {
-                favoriteable: favoriteable.into(),
+                favoriteable: favoriteable,
                 user_id: user.user.clone().id,
             },
         )

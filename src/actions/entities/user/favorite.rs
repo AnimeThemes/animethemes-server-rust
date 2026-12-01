@@ -1,4 +1,4 @@
-use async_graphql::InputObject;
+use async_graphql::{InputObject, OneofObject};
 use loco_rs::app::AppContext;
 use sea_orm::ActiveValue::Set;
 use sea_orm::{
@@ -12,7 +12,7 @@ use crate::entities::content::entry;
 use crate::entities::user::favorite;
 use crate::traits::sortable::Sortable;
 
-#[derive(Copy, Clone)]
+#[derive(OneofObject, Copy, Clone)]
 pub enum FavoriteableType {
     Entry(u64),
 }
