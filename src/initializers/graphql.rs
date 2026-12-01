@@ -1,3 +1,4 @@
+use async_graphql::extensions::apollo_persisted_queries::{ApolloPersistedQueries, LruCacheStorage};
 use async_graphql::http::GraphiQLSource;
 use async_graphql::{EmptySubscription, Schema};
 use async_graphql_axum::{GraphQLBatchRequest, GraphQLResponse};
@@ -27,6 +28,7 @@ pub fn create_schemas(ctx: AppContext, typesense: TypesenseClient) -> GraphQLSch
     let public = Schema::build(Query::default(), Mutation::default(), EmptySubscription)
         .limit_depth(15)
         .limit_complexity(5000)
+        .extension(ApolloPersistedQueries::new(LruCacheStorage::new(1024)))
         .data(ctx.clone())
         .data(ctx.db.clone())
         .data(typesense.clone())
@@ -34,6 +36,7 @@ pub fn create_schemas(ctx: AppContext, typesense: TypesenseClient) -> GraphQLSch
         .finish();
 
     let internal = Schema::build(Query::default(), Mutation::default(), EmptySubscription)
+        .extension(ApolloPersistedQueries::new(LruCacheStorage::new(256)))
         .data(ctx.clone())
         .data(ctx.db.clone())
         .data(typesense)
