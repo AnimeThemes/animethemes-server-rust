@@ -6,6 +6,7 @@ use mod_events::{Event, EventDispatcher};
 pub mod auth;
 pub mod content;
 pub mod discord;
+pub mod document;
 pub mod list;
 pub mod update_typesense_documents;
 
