@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 #[model(table = "announcements")]
 pub struct Announcement {
     #[key]
+    #[column("announcement_id")]
     pub id: u64,
     pub content: String,
     pub start_at: Option<Timestamp>,
