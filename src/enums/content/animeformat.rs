@@ -1,5 +1,5 @@
 use async_graphql::Enum;
-use laravel::db::{AnyRow, Decode, Nullable, Value};
+use laravel::db::{Decode, Nullable, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
@@ -19,7 +19,7 @@ pub enum AnimeFormat {
 impl_enum_project!(AnimeFormat, TV, TVShort, OVA, Movie, Special, ONA,);
 
 impl Decode for AnimeFormat {
-    fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
         match i32::decode(row, index)? {
             0 => Ok(Self::TV),
             1 => Ok(Self::TVShort),

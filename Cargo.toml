@@ -10,7 +10,7 @@ publish = false
 name = "app"
 
 [dependencies]
-laravel-rust = { version = "0.2", features = ["database-mysql", "redis", "sqs", "search", "s3"] }
+laravel-rust = { version = "0.3", features = ["database-mysql", "redis", "sqs", "search", "s3"] }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -23,12 +23,12 @@ sha2 = "0.11.1"
 hex = "0.4.3"
 convert_case = "0.12.0"
 disposable = "0.1.0"
-spatie-laravel-permission = "0.1.3"
+spatie-laravel-permission = "0.1.5"
 rand = "0.10.4"
 hash-ids = "0.3.1"
 subtle = "2.6.1"
 jiff = "0.2"
-laravel-sortable = { version = "0.2.0", default-features = false, features = ["mysql"] }
+laravel-sortable = { version = "0.3", default-features = false, features = ["mysql"] }
 serenity = { version = "0.12.5", default-features = false, features = ["model", "rustls_backend"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.

@@ -1,4 +1,5 @@
-use laravel::{config::Section, http::{Next, Request, Response, middleware}};
+use laravel::config::Section;
+use laravel::http::{Next, Request, Response, middleware};
 
 use crate::config::client::ClientConfig;
 

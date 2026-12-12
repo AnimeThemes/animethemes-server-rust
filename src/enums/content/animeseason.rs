@@ -1,5 +1,5 @@
 use async_graphql::Enum;
-use laravel::db::{AnyRow, Decode, Nullable, Value};
+use laravel::db::{Decode, Nullable, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
@@ -17,7 +17,7 @@ pub enum AnimeSeason {
 impl_enum_project!(AnimeSeason, Winter, Spring, Summer, Fall,);
 
 impl Decode for AnimeSeason {
-    fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
         match i32::decode(row, index)? {
             0 => Ok(Self::Winter),
             1 => Ok(Self::Spring),
