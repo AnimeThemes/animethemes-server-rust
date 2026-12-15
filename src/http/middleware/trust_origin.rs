@@ -5,7 +5,12 @@ use crate::config::client::ClientConfig;
 
 #[middleware]
 pub async fn trusted_origin(config: Section<ClientConfig>, mut request: Request, next: Next) -> Response {
-    let trusted = request.header("origin") == Some(&config.client_url);
+    let safe_method = matches!(request.method().as_str(), "GET" | "HEAD");
+
+    let trusted = match request.header("origin") {
+        Some(origin) => origin == &config.client_url,
+        None => safe_method && matches!(request.header("sec-fetch-site"), Some("same-origin" | "none")),
+    };
 
     if !trusted {
         request.headers_mut().remove("cookie");

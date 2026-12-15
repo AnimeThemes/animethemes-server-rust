@@ -1,12 +1,12 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::validation::PasswordRule;
 use laravel::{Application, inertia};
+use laravel_mailgun::MailgunServiceProvider;
 use laravel_sortable::SortableServiceProvider;
 
 use crate::auth::user_provider::UserProviderWithRoles;
 use crate::config::media::MediaConfig;
-use crate::http::handlers::verification;
-use crate::http::middleware::{self, HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{self, HandleInertiaRequests};
 use crate::models::auth::{Role, User};
 use crate::routes;
 
@@ -23,13 +23,10 @@ pub fn configure() -> ApplicationBuilder {
             let media = config.section::<MediaConfig>().clone();
 
             routing
-                .web(routes::graphql::routes)
                 .routes(move |route| {
                     routes::streams::routes(route, &media);
                 })
-                .routes(|route| {
-                    route.get("/verify-email/{id}/{hash}", verification::verify);
-                })
+                .web(routes::graphql::routes)
                 .web(routes::web::routes)
                 .api(routes::api::routes)
                 .channels(routes::channels::routes)
@@ -37,10 +34,9 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware
-                .prepend(middleware::trusted_origin)
                 .web(|web| {
-                    web.append(inertia::middleware(HandleInertiaRequests))
-                        .append(example_middleware);
+                    web.prepend(middleware::trusted_origin)
+                        .append(inertia::middleware(HandleInertiaRequests));
                 })
                 .append(middleware::require_user_agent);
         })
@@ -50,6 +46,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_providers(|providers| {
             providers.add(spatie_permission::service_provider::<User, Role>());
             providers.add(SortableServiceProvider);
+            providers.add(MailgunServiceProvider);
         })
 }
 
