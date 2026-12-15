@@ -13,7 +13,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.foreign("entry_id").references("entries", "entry_id").cascade_on_delete();
 
             table.big_integer("user_id").unsigned();
-            table.foreign("user_id").references("users", "user_id").cascade_on_delete();
+            table.foreign("user_id").references("users", "id").cascade_on_delete();
 
             table.float("score");
             
