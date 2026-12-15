@@ -13,7 +13,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.foreign("page_id").references("pages", "page_id").cascade_on_delete();
 
             table.big_integer("role_id").unsigned();
-            table.foreign("role_id").references("roles", "role_id").cascade_on_delete();
+            table.foreign("role_id").references("roles", "id").cascade_on_delete();
 
             table.integer("type");
 
