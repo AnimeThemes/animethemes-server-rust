@@ -51,7 +51,7 @@ docker compose exec server-rs animethemes-server-rs key:generate
 docker exec -i animethemes-shared-mysql mysql -u root animethemes < content.sql
 
 # Run the migrations
-docker compose exec beta-server-rs animethemes-server-rs migrate
+docker compose exec server-rs animethemes-server-rs migrate
 
 # Seed the database
 docker compose exec server-rs animethemes-server-rs db:seed
@@ -79,15 +79,15 @@ docker compose exec server-rs animethemes-server-rs permission:assign-role "Admi
 Import models into our indices using:
 
 ```sh
-docker compose exec beta-server-rs animethemes-server-rs search:import Anime
-docker compose exec beta-server-rs animethemes-server-rs search:import Artist
-docker compose exec beta-server-rs animethemes-server-rs search:import Entry
-docker compose exec beta-server-rs animethemes-server-rs search:import Playlist
-docker compose exec beta-server-rs animethemes-server-rs search:import Series
-docker compose exec beta-server-rs animethemes-server-rs search:import Song
-docker compose exec beta-server-rs animethemes-server-rs search:import Studio
-docker compose exec beta-server-rs animethemes-server-rs search:import Theme
-docker compose exec beta-server-rs animethemes-server-rs search:import Video
+docker compose exec server-rs animethemes-server-rs search:import Anime
+docker compose exec server-rs animethemes-server-rs search:import Artist
+docker compose exec server-rs animethemes-server-rs search:import Entry
+docker compose exec server-rs animethemes-server-rs search:import Playlist
+docker compose exec server-rs animethemes-server-rs search:import Series
+docker compose exec server-rs animethemes-server-rs search:import Song
+docker compose exec server-rs animethemes-server-rs search:import Studio
+docker compose exec server-rs animethemes-server-rs search:import Theme
+docker compose exec server-rs animethemes-server-rs search:import Video
 ```
 
 ### MySQL Terminal
