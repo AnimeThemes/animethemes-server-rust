@@ -8,7 +8,7 @@ use crate::auth::user_provider::UserProviderWithRoles;
 use crate::config::media::MediaConfig;
 use crate::http::middleware::{self, HandleInertiaRequests};
 use crate::models::auth::{Role, User};
-use crate::routes;
+use crate::{providers, routes};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -47,6 +47,7 @@ pub fn configure() -> ApplicationBuilder {
             providers.add(spatie_permission::service_provider::<User, Role>());
             providers.add(SortableServiceProvider);
             providers.add(MailgunServiceProvider);
+            providers.add(providers::SmtpServiceProvider);
         })
 }
 

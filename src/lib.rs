@@ -15,6 +15,7 @@ pub mod listeners;
 pub mod macros;
 pub mod models;
 pub mod policies;
+pub mod providers;
 pub mod routes;
 pub mod rules;
 pub mod search;
