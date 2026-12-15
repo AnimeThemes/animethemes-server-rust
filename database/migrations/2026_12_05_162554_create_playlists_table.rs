@@ -8,6 +8,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("playlists", |table| {
             table.big_increments("playlist_id");
+            table.string("name");
             table.string("hashid").nullable();
             table.integer("visibility");
             table.text("description").nullable();
