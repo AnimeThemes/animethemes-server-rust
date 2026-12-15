@@ -1,9 +1,9 @@
-use laravel::config;
+use laravel::config::Section;
 use laravel::feature::flag;
 
 use crate::config::features::FeaturesConfig;
 
 #[flag]
-pub fn allow_playlist_management() -> bool {
-    config::config().section::<FeaturesConfig>().allow_playlist_management
+pub fn allow_playlist_management(config: Section<FeaturesConfig>) -> bool {
+    config.allow_playlist_management
 }

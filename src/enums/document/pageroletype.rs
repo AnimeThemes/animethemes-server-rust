@@ -1,5 +1,5 @@
 use async_graphql::Enum;
-use laravel::db::{AnyRow, Decode, Value};
+use laravel::db::{Decode, Row, Value};
 use serde::{Deserialize, Serialize};
 
 #[derive(Enum, Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -11,7 +11,7 @@ pub enum PageRoleType {
 }
 
 impl Decode for PageRoleType {
-    fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
         match i32::decode(row, index)? {
             0 => Ok(Self::Viewer),
             1 => Ok(Self::Editor),

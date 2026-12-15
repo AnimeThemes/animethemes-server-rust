@@ -8,6 +8,7 @@ use crate::models::content::{Entry, Video};
 #[model(table = "featured_themes")]
 pub struct FeaturedTheme {
     #[key]
+    #[column("featured_theme_id")]
     pub id: u64,
     pub start_at: Timestamp,
     pub end_at: Timestamp,

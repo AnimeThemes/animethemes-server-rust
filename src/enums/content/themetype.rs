@@ -1,5 +1,5 @@
 use async_graphql::Enum;
-use laravel::db::{AnyRow, Decode, Value};
+use laravel::db::{Decode, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
@@ -21,7 +21,7 @@ pub enum ThemeType {
 impl_enum_project!(ThemeType, OP, ED, IN,);
 
 impl Decode for ThemeType {
-    fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
         match i32::decode(row, index)? {
             0 => Ok(Self::OP),
             1 => Ok(Self::ED),

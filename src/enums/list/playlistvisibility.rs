@@ -1,5 +1,5 @@
 use async_graphql::Enum;
-use laravel::db::{AnyRow, Decode, Value};
+use laravel::db::{Decode, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
@@ -16,7 +16,7 @@ pub enum PlaylistVisibility {
 impl_enum_project!(PlaylistVisibility, Public, Private, Unlisted,);
 
 impl Decode for PlaylistVisibility {
-    fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
         match i32::decode(row, index)? {
             0 => Ok(Self::Public),
             1 => Ok(Self::Private),
