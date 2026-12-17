@@ -29,6 +29,8 @@ pub struct SaveSynonymInput {
 
     pub entity: Option<SynonymableType>,
 
+    pub submission_entity: Option<SynonymableType>,
+
     #[validate(required_without(id), min_length(1), max_length(255))]
     pub text: Option<String>,
 

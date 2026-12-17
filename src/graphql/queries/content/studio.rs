@@ -36,13 +36,9 @@ impl StudioQuery {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let mut query = StudioModel::query();
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(name_like) = filter.name_like {
-            query = query.filter(StudioModel::name.like(name_like))
-        }
+        let query = StudioModel::query().filter(filter.name_like.map(|v| StudioModel::name.like(v)));
 
         let mut cursor_sorts = sort
             .as_deref()

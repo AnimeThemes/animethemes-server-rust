@@ -7,7 +7,7 @@ pub async fn migrate(connection: &Connection) -> laravel::Result<()> {
             CREATE OR REPLACE VIEW model_has_roles AS
             SELECT
                 user_id AS model_id,
-                user_type AS model_type,
+                'App\\Models\\Auth\\User' AS model_type,
                 role_id
             FROM user_roles
             "#,

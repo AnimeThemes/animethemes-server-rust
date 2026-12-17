@@ -31,13 +31,9 @@ impl ImageQuery {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let mut query = ImageModel::query();
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(facet) = filter.facet {
-            query = query.filter(ImageModel::facet.eq(facet));
-        }
+        let query = ImageModel::query().filter(filter.facet.map(|v| ImageModel::facet.eq(v)));
 
         let mut cursor_sorts = sort
             .as_deref()

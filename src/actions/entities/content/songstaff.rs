@@ -16,10 +16,16 @@ pub struct SaveSongStaffInput {
     #[validate(required_without(id))]
     pub song_id: Option<u64>,
 
+    pub submission_song_id: Option<u64>,
+
     #[validate(required_without(id))]
     pub artist_id: Option<u64>,
 
+    pub submission_artist_id: Option<u64>,
+
     pub member_id: Sometimes<Option<u64>>,
+
+    pub submission_member_id: Option<u64>,
 
     #[validate(min_length(1), max_length(192))]
     pub role: Option<String>,
@@ -29,6 +35,8 @@ pub struct SaveSongStaffInput {
 
     #[validate(min_length(1), max_length(192))]
     pub r#as: Sometimes<Option<String>>,
+
+    pub relevance: Option<i64>,
 }
 
 pub struct SaveSongStaffAction;
@@ -47,6 +55,7 @@ impl SaveSongStaffAction {
             .when_some(input.song_id, |b, v| b.song_id(v))
             .when_some(input.artist_id, |b, v| b.artist_id(v))
             .when_some(input.role, |b, v| b.role(v))
+            .when_some(input.relevance, |b, v| b.relevance(v))
             .when_defined(input.member_id, |b, v| b.member_id(v))
             .when_defined(input.alias, |b, v| b.alias(v))
             .when_defined(input.r#as, |b, v| b.r#as(v));

@@ -15,12 +15,13 @@ use crate::graphql::types::content::series::Series;
 use crate::graphql::types::content::song::Song;
 use crate::graphql::types::content::studio::Studio;
 use crate::graphql::types::content::theme::Theme;
+use crate::graphql::types::content::themegroup::ThemeGroup;
 use crate::graphql::types::content::video::Video;
 use crate::graphql::types::list::playlist::Playlist;
 use crate::graphql::types::{OffsetPageInfo, OffsetPagination};
 use crate::models::content::{
     Anime as AnimeModel, Artist as ArtistModel, Series as SeriesModel, Song as SongModel, Studio as StudioModel,
-    Theme as ThemeModel, Video as VideoModel,
+    Theme as ThemeModel, ThemeGroup as ThemeGroupModel, Video as VideoModel,
 };
 use crate::models::list::Playlist as PlaylistModel;
 
@@ -296,6 +297,12 @@ impl Search {
     /// The videos results of the search.
     async fn videos(&self) -> Result<OffsetPagination<Video>> {
         self.paginate(VideoModel::search(self.term.as_str()), None, Vec::new())
+            .await
+    }
+
+    /// The group results of the search.
+    async fn groups(&self) -> Result<OffsetPagination<ThemeGroup>> {
+        self.paginate(ThemeGroupModel::search(self.term.as_str()), None, Vec::new())
             .await
     }
 }

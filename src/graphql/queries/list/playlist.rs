@@ -60,13 +60,11 @@ impl PlaylistQuery {
             .map_err(AppError::from)
             .extend()?;
 
-        let mut query = PlaylistModel::query().filter(PlaylistModel::public());
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(name_like) = filter.name_like {
-            query = query.filter(PlaylistModel::name.like(name_like))
-        }
+        let mut query = PlaylistModel::query()
+            .filter(PlaylistModel::public())
+            .filter(filter.name_like.map(|v| PlaylistModel::name.like(v)));
 
         if filter.tracks_exist == Some(true) {
             query = query.has(PlaylistModel::tracks)

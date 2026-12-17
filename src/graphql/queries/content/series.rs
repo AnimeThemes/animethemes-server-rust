@@ -36,13 +36,9 @@ impl SeriesQuery {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let mut query = SeriesModel::query();
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(title_romaji_like) = filter.title_romaji_like {
-            query = query.filter(SeriesModel::title.like(title_romaji_like))
-        }
+        let query = SeriesModel::query().filter(filter.title_romaji_like.map(|v| SeriesModel::title.like(v)));
 
         let mut cursor_sorts = sort
             .as_deref()

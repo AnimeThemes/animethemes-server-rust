@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_graphql::dataloader::{DataLoader, HashMapCache};
+use async_graphql::dataloader::{DataLoader, NoCache};
 use async_graphql::{EmptySubscription, SchemaBuilder};
 use laravel::config;
 
@@ -56,7 +56,7 @@ use crate::graphql::loaders::list::playlist::playlist_tracks_count::PlaylistTrac
 use crate::graphql::mutation::Mutation;
 use crate::http::middleware::CanBypass;
 
-pub type SharedDataLoader<L> = Arc<DataLoader<L, HashMapCache>>;
+pub type SharedDataLoader<L> = Arc<DataLoader<L, NoCache>>;
 
 fn loader<L>(loader: L, can_bypass: CanBypass) -> SharedDataLoader<L>
 where
@@ -71,7 +71,7 @@ where
         config.dataloader_delay_ms
     };
 
-    let loader = DataLoader::with_cache(loader, laravel::task::spawn, HashMapCache::default())
+    let loader = DataLoader::new(loader, laravel::task::spawn)
         .delay(Duration::from_millis(delay))
         .max_batch_size(config.dataloader_max_batch_size);
 

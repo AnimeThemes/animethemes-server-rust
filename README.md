@@ -88,6 +88,7 @@ docker compose exec server-rs animethemes-server-rs search:import Song
 docker compose exec server-rs animethemes-server-rs search:import Studio
 docker compose exec server-rs animethemes-server-rs search:import Theme
 docker compose exec server-rs animethemes-server-rs search:import Video
+docker compose exec server-rs animethemes-server-rs search:import ThemeGroup
 ```
 
 ### MySQL Terminal
