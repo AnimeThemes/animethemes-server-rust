@@ -19,4 +19,7 @@ pub struct FeaturesConfig {
 
     #[env("ALLOW_REGISTRATION", default = false)]
     pub allow_registration: bool,
+
+    #[env("ALLOW_SUBMISSIONS", default = false)]
+    pub allow_submissions: bool,
 }
