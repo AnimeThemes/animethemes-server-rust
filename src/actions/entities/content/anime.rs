@@ -28,7 +28,7 @@ pub struct SaveAnimeInput {
 
     pub format: Sometimes<Option<AnimeFormat>>,
 
-    #[validate(min_length(1), max_length(1000))]
+    #[validate(min_length(1), max_length(5000))]
     pub synopsis: Sometimes<Option<String>>,
 }
 

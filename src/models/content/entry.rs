@@ -12,12 +12,14 @@ pub struct Entry {
     pub id: u64,
     pub theme_id: u64,
     pub episodes: Option<String>,
+    #[default]
     pub favorites_count: i32,
     pub notes: Option<String>,
     #[default]
     pub nsfw: bool,
     #[default]
     pub spoiler: bool,
+    #[default]
     pub tracks_count: i32,
     pub version: i32,
     #[default]

@@ -36,13 +36,9 @@ impl VideoQuery {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let mut query = VideoModel::query();
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(nc) = filter.nc {
-            query = query.filter(VideoModel::nc.eq(nc))
-        }
+        let query = VideoModel::query().filter(filter.nc.map(|v| VideoModel::nc.eq(v)));
 
         let mut cursor_sorts = sort
             .as_deref()

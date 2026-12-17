@@ -17,15 +17,23 @@ pub struct SaveThemeInput {
     #[validate(required_without(id))]
     pub anime_id: Option<u64>,
 
+    pub submission_anime_id: Option<u64>,
+
     #[validate(required_without(id))]
     pub r#type: Option<ThemeType>,
 
     #[validate(min_value(1), max_value(99))]
     pub sequence: Sometimes<Option<i32>>,
 
+    pub slug: Option<String>,
+
     pub group_id: Sometimes<Option<u64>>,
 
+    pub submission_group_id: Option<u64>,
+
     pub song_id: Sometimes<Option<u64>>,
+
+    pub submission_song_id: Option<u64>,
 }
 
 pub struct SaveThemeAction;
@@ -39,6 +47,7 @@ impl SaveThemeAction {
         let values = Theme::create()
             .when_some(input.anime_id, |b, v| b.anime_id(v))
             .when_some(input.r#type, |b, v| b.r#type(v))
+            .when_some(input.slug, |b, v| b.slug(v))
             .when_defined(input.sequence, |b, v| b.sequence(v))
             .when_defined(input.group_id, |b, v| b.group_id(v))
             .when_defined(input.song_id, |b, v| b.song_id(v));

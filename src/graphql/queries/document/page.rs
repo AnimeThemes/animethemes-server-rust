@@ -56,18 +56,16 @@ impl PageQuery {
 
         let user = ctx.data::<Auth<User>>()?.user().await?;
 
-        let mut query = PageModel::query().filter(PageModel::public_pages(
-            user.as_ref()
-                .into_iter()
-                .flat_map(|user| user.roles.iter())
-                .map(Deref::deref),
-        ));
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(name_like) = filter.name_like {
-            query = query.filter(PageModel::name.like(name_like))
-        }
+        let query = PageModel::query()
+            .filter(PageModel::public_pages(
+                user.as_ref()
+                    .into_iter()
+                    .flat_map(|user| user.roles.iter())
+                    .map(Deref::deref),
+            ))
+            .filter(filter.name_like.map(|v| PageModel::name.like(v)));
 
         let cursor_sorts = vec![CursorSort {
             key: CursorSortKey::Column(PageModel::created_at.name()),
@@ -85,14 +83,14 @@ impl PageQuery {
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Page, EmptyFields, EmptyFields>> {
         let user = ctx.data::<Auth<User>>()?.user().await?;
 
-        let mut query = PageModel::query().filter(PageModel::public_pages(
-            user.as_ref()
-                .into_iter()
-                .flat_map(|user| user.roles.iter())
-                .map(Deref::deref),
-        ));
-
-        query = query.filter(PageModel::slug.like("blog/%") | PageModel::slug.like("status/%"));
+        let query = PageModel::query()
+            .filter(PageModel::public_pages(
+                user.as_ref()
+                    .into_iter()
+                    .flat_map(|user| user.roles.iter())
+                    .map(Deref::deref),
+            ))
+            .filter(PageModel::slug.like("blog/%") | PageModel::slug.like("status/%"));
 
         let mut cursor_sorts = sort
             .as_deref()

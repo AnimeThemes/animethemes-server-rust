@@ -98,17 +98,11 @@ impl ThemeQuery {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let mut query = ThemeModel::query();
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(id_in) = filter.id_in {
-            query = query.filter(ThemeModel::id.is_in(id_in))
-        }
-
-        if let Some(r#type) = filter.r#type {
-            query = query.filter(ThemeModel::r#type.eq(r#type))
-        }
+        let query = ThemeModel::query()
+            .filter(filter.id_in.map(|v| ThemeModel::id.is_in(v)))
+            .filter(filter.r#type.map(|v| ThemeModel::r#type.eq(v)));
 
         let mut cursor_sorts = sort
             .as_deref()

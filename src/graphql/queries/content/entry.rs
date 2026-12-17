@@ -27,15 +27,11 @@ impl EntryQuery {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let mut query = EntryModel::query();
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(spoiler) = filter.spoiler {
-            query = query.filter(EntryModel::spoiler.eq(spoiler));
-        }
-
-        query = query.order_by(EntryModel::tracks_count.desc());
+        let query = EntryModel::query()
+            .filter(filter.spoiler.map(|v| EntryModel::spoiler.eq(v)))
+            .order_by(EntryModel::tracks_count.desc());
 
         let cursor_sorts = vec![
             CursorSort {

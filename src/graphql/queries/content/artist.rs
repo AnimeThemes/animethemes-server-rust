@@ -36,13 +36,9 @@ impl ArtistQuery {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let mut query = ArtistModel::query();
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(name_main_like) = filter.name_main_like {
-            query = query.filter(ArtistModel::name.like(name_main_like))
-        }
+        let query = ArtistModel::query().filter(filter.name_main_like.map(|v| ArtistModel::name.like(v)));
 
         let mut cursor_sorts = sort
             .as_deref()

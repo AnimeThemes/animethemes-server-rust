@@ -47,33 +47,15 @@ impl AnimeQuery {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let mut query = AnimeModel::query();
-
         let filter = filter.unwrap_or_default();
 
-        if let Some(title_like) = filter.title_like {
-            query = query.filter(AnimeModel::title.like(title_like))
-        }
-
-        if let Some(season) = filter.season {
-            query = query.filter(AnimeModel::season.eq(season))
-        }
-
-        if let Some(year) = filter.year {
-            query = query.filter(AnimeModel::year.eq(year))
-        }
-
-        if let Some(format) = filter.format {
-            query = query.filter(AnimeModel::format.eq(format))
-        }
-
-        if let Some(animeyear_season) = filter.animeyear_season {
-            query = query.filter(AnimeModel::season.eq(animeyear_season));
-        }
-
-        if let Some(animeyear_year) = filter.animeyear_year {
-            query = query.filter(AnimeModel::year.eq(animeyear_year))
-        }
+        let query = AnimeModel::query()
+            .filter(filter.title_like.map(|v| AnimeModel::title.like(v)))
+            .filter(filter.season.map(|v| AnimeModel::season.eq(v)))
+            .filter(filter.year.map(|v| AnimeModel::year.eq(v)))
+            .filter(filter.format.map(|v| AnimeModel::format.eq(v)))
+            .filter(filter.animeyear_season.map(|v| AnimeModel::season.eq(v)))
+            .filter(filter.animeyear_year.map(|v| AnimeModel::year.eq(v)));
 
         let mut cursor_sorts = sort
             .as_deref()

@@ -34,6 +34,8 @@ pub struct SaveResourceInput {
 
     pub entity: Option<ResourceableType>,
 
+    pub submission_entity: Option<ResourceableType>,
+
     pub external_id: Sometimes<Option<i32>>,
 
     #[validate(required_without(id))]

@@ -6,6 +6,7 @@ use crate::graphql::types::content::series::Series;
 use crate::graphql::types::content::song::Song;
 use crate::graphql::types::content::studio::Studio;
 use crate::graphql::types::content::theme::Theme;
+use crate::graphql::types::content::themegroup::ThemeGroup;
 use crate::graphql::types::content::video::Video;
 use crate::graphql::types::list::playlist::Playlist;
 
@@ -30,6 +31,7 @@ pub use timestamp::Timestamp;
 #[graphql(concrete(name = "SongPagination", params(Song)))]
 #[graphql(concrete(name = "StudioPagination", params(Studio)))]
 #[graphql(concrete(name = "VideoPagination", params(Video)))]
+#[graphql(concrete(name = "GroupPagination", params(ThemeGroup)))]
 pub struct OffsetPagination<T: OutputType> {
     /// The data for the current page.
     pub data: Vec<T>,

@@ -16,6 +16,8 @@ pub struct SaveEntryInput {
     #[validate(required_without(id))]
     pub theme_id: Option<u64>,
 
+    pub submission_theme_id: Option<u64>,
+
     #[validate(min_length(1), max_length(100))]
     pub episodes: Sometimes<Option<String>>,
 

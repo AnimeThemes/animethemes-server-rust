@@ -2,8 +2,9 @@ use laravel::model::{HasMany, model};
 use laravel::time::Timestamp;
 
 use crate::models::content::Theme;
+use crate::search::documents::ThemeGroupDocument;
 
-#[model(table = "groups")]
+#[model(table = "groups", searchable(document = ThemeGroupDocument))]
 pub struct ThemeGroup {
     #[key]
     #[column("group_id")]

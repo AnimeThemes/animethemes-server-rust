@@ -15,8 +15,12 @@ pub struct SaveAnimeStudioInput {
     #[validate(required_without(id))]
     pub anime_id: Option<u64>,
 
+    pub submission_anime_id: Option<u64>,
+
     #[validate(required_without(id))]
     pub studio_id: Option<u64>,
+
+    pub submission_studio_id: Option<u64>,
 }
 
 pub struct SaveAnimeStudioAction;
