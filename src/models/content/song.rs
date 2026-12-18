@@ -22,3 +22,13 @@ pub struct Song {
     #[morph_many(Resource::resourceable)]
     pub resources: MorphMany<Resource>,
 }
+
+#[model(table = "draft_songs")]
+pub struct DraftSong {
+    #[key]
+    pub id: u64,
+    pub title: Option<String>,
+    pub title_native: Option<String>,
+    #[default]
+    pub created_at: Timestamp,
+}

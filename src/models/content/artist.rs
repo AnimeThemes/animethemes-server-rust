@@ -18,7 +18,6 @@ pub struct Artist {
     pub created_at: Timestamp,
     #[default]
     pub updated_at: Timestamp,
-    pub deleted_at: Option<Timestamp>,
 
     #[morph_many(Synonym::synonymable)]
     pub synonyms: MorphMany<Synonym>,
@@ -40,4 +39,16 @@ pub struct Artist {
 
     #[belongs_to_many(foreign_join_key = "member_id", related_join_key = "artist_id")]
     pub groups: BelongsToMany<Artist, ArtistMemberPivot>,
+}
+
+#[model(table = "draft_artist")]
+pub struct DraftArtist {
+    #[key]
+    pub id: u64,
+    pub slug: Option<String>,
+    pub name: Option<String>,
+    pub name_native: Option<String>,
+    pub information: Option<String>,
+    #[default]
+    pub created_at: Timestamp,
 }

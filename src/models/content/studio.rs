@@ -26,3 +26,13 @@ pub struct Studio {
     #[belongs_to_many(foreign_join_key = "studio_id", related_join_key = "anime_id")]
     pub anime: BelongsToMany<Anime, AnimeStudioPivot>,
 }
+
+#[model(table = "draft_studios")]
+pub struct DraftStudio {
+    #[key]
+    pub id: u64,
+    pub slug: Option<String>,
+    pub name: Option<String>,
+    #[default]
+    pub created_at: Timestamp,
+}

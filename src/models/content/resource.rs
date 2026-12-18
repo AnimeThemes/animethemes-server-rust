@@ -32,3 +32,15 @@ pub struct Resource {
     #[morph_to]
     pub resourceable: MorphTo<ResourceableType>,
 }
+
+#[model(table = "draft_resources")]
+pub struct DraftResource {
+    #[key]
+    pub id: u64,
+    pub external_id: Option<i32>,
+    pub link: Option<String>,
+    pub site: Option<ResourceSite>,
+    pub r#as: Option<String>,
+    #[default]
+    pub created_at: Timestamp,
+}

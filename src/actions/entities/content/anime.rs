@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::enums::SubmissionStatus;
 use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
@@ -15,10 +16,9 @@ pub struct SaveAnimeInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub title: Option<AnimeTitleInput>,
 
-    #[validate(required_without(id), min_length(1), max_length(255))]
+    #[validate(min_length(1), max_length(255))]
     pub slug: Option<String>,
 
     pub season: Sometimes<Option<AnimeSeason>>,
@@ -30,6 +30,12 @@ pub struct SaveAnimeInput {
 
     #[validate(min_length(1), max_length(5000))]
     pub synopsis: Sometimes<Option<String>>,
+
+    // Submission
+    pub submission_sources: Option<String>,
+    pub submission_id: Option<u64>,
+    pub moderator_notes: Option<String>,
+    pub status: Option<SubmissionStatus>,
 }
 
 #[derive(InputObject, Validate, Default, Deserialize)]
@@ -38,7 +44,7 @@ pub struct AnimeTitleInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id), min_length(1), max_length(255))]
+    #[validate(min_length(1), max_length(255))]
     pub romaji: Option<String>,
 
     #[validate(min_length(1), max_length(255))]

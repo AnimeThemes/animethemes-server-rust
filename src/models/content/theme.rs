@@ -33,3 +33,14 @@ pub struct Theme {
     #[has_many(foreign_key = "theme_id")]
     pub entries: HasMany<Entry>,
 }
+
+#[model(table = "draft_themes")]
+pub struct DraftTheme {
+    #[key]
+    pub id: u64,
+    pub sequence: Option<i32>,
+    pub slug: Option<String>,
+    pub r#type: Option<ThemeType>,
+    #[default]
+    pub created_at: Timestamp,
+}

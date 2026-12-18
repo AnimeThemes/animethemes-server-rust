@@ -26,3 +26,14 @@ pub struct Synonym {
     #[morph_to]
     pub synonymable: MorphTo<SynonymableType>,
 }
+
+#[model(table = "draft_synonyms")]
+pub struct DraftSynonym {
+    #[key]
+    pub id: u64,
+    pub language: Option<String>,
+    pub text: Option<String>,
+
+    #[default]
+    pub created_at: Timestamp,
+}

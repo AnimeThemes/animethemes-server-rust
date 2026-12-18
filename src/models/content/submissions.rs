@@ -1,0 +1,112 @@
+use laravel::model::{BelongsTo, HasOne, model};
+use laravel::time::Timestamp;
+
+use crate::enums::SubmissionStatus;
+use crate::models::auth::User;
+use crate::models::content::{Anime, DraftAnime};
+
+#[model(table = "submission_anime")]
+pub struct SubmissionAnime {
+    #[key]
+    pub id: u64,
+
+    /// User-provided sources for the submission
+    pub sources: String,
+    pub user_id: Option<u64>,
+
+    /// Moderator notes
+    pub moderator_notes: Option<String>,
+    pub moderator_id: Option<u64>,
+    pub status: SubmissionStatus,
+
+    /// The changes requested to the new/existing anime
+    pub anime_submission_id: Option<u64>,
+    /// The anime the submission references
+    pub anime_id: Option<u64>,
+
+    #[default]
+    pub created_at: Timestamp,
+
+    #[default]
+    pub updated_at: Timestamp,
+
+    #[belongs_to(foreign_key = "user_id")]
+    pub submitter: BelongsTo<Option<User>>,
+
+    #[belongs_to(foreign_key = "moderator_id")]
+    pub moderator: BelongsTo<Option<User>>,
+
+    #[belongs_to(foreign_key = "anime_id")]
+    pub anime: BelongsTo<Option<Anime>>,
+
+    #[belongs_to(foreign_key = "anime_submission_id")]
+    pub anime_submission: BelongsTo<Option<DraftAnime>>,
+}
+
+#[derive(Clone, Eq, PartialEq, Debug, Hash, serde::Serialize, serde::Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum SubmissionAnimeComparisonType {
+    AnimeSeries,
+    AnimeStudio,
+    Theme,
+    Entry,
+    Resource,
+    Synonym,
+    SongStaff,
+}
+
+#[model(table = "submission_anime_comparison")]
+pub struct SubmissionAnimeComparison {
+    #[key]
+    pub id: u64,
+    pub submission_anime_id: u64,
+
+    pub r#type: SubmissionAnimeComparisonType,
+
+    pub theme_id: Option<u64>,
+    pub entry_id: Option<u64>,
+    pub song_staff_id: Option<u64>,
+    pub anime_series_id: Option<u64>,
+    pub anime_studio_id: Option<u64>,
+    pub resource_id: Option<u64>,
+    pub synonym_id: Option<u64>,
+
+    #[default]
+    pub created_at: Timestamp,
+
+    #[has_one(foreign_key = "comparison_id")]
+    pub edge: HasOne<SubmissionAnimeEdge>,
+}
+
+#[model(table = "submission_anime_edge")]
+pub struct SubmissionAnimeEdge {
+    #[key]
+    pub id: u64,
+
+    pub comparison_id: u64,
+
+    pub theme_submission_id: Option<u64>,
+    pub entry_submission_id: Option<u64>,
+    pub resource_submission_id: Option<u64>,
+    pub synonym_submission_id: Option<u64>,
+    pub song_id: Option<u64>,
+    pub song_submission_id: Option<u64>,
+    pub group_id: Option<u64>,
+    pub group_submission_id: Option<u64>,
+    pub artist_id: Option<u64>,
+    pub artist_submission_id: Option<u64>,
+    pub member_id: Option<u64>,
+    pub member_submission_id: Option<u64>,
+    pub series_id: Option<u64>,
+    pub series_submission_id: Option<u64>,
+    pub studio_id: Option<u64>,
+    pub studio_submission_id: Option<u64>,
+
+    pub alias: Option<String>,
+    pub r#as: Option<String>,
+    pub member_alias: Option<String>,
+    pub member_as: Option<String>,
+    pub notes: Option<String>,
+    pub role: Option<String>,
+    pub relevance: Option<i64>,
+}

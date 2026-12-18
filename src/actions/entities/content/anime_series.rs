@@ -12,14 +12,11 @@ pub struct SaveAnimeSeriesInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
+    pub submission_id: Option<u64>,
+
     pub anime_id: Option<u64>,
 
-    pub submission_anime_id: Option<u64>,
-
-    #[validate(required_without(id))]
     pub series_id: Option<u64>,
-
     pub submission_series_id: Option<u64>,
 }
 

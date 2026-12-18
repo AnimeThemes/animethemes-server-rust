@@ -7,7 +7,7 @@ use crate::graphql::types::list::playlist::Playlist;
 use crate::models::auth::User as UserModel;
 
 /// Represents an Themes account.
-#[derive(SimpleObject)]
+#[derive(Clone, SimpleObject)]
 #[graphql(complex)]
 pub struct User {
     /// The primary key of the resource

@@ -5,5 +5,6 @@ pub mod global;
 pub mod series;
 pub mod song;
 pub mod studio;
+pub mod submissions;
 pub mod theme;
 pub mod video;

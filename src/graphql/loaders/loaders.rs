@@ -26,17 +26,22 @@ use crate::graphql::loaders::content::artist::artist_songstaffs::ArtistSongStaff
 use crate::graphql::loaders::content::artist::artist_synonyms::ArtistSynonymsLoader;
 use crate::graphql::loaders::content::artist::artist_themestaffs::ArtistThemeStaffsLoader;
 use crate::graphql::loaders::content::entry::entry_videos::EntryVideosLoader;
-use crate::graphql::loaders::content::global::anime::AnimeLoader;
-use crate::graphql::loaders::content::global::artist::ArtistLoader;
+use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
+use crate::graphql::loaders::content::global::animeseries::AnimeSeriesModelLoader;
+use crate::graphql::loaders::content::global::animestudio::AnimeStudioModelLoader;
+use crate::graphql::loaders::content::global::artist::{ArtistLoader, DraftArtistLoader};
 use crate::graphql::loaders::content::global::audio::AudioLoader;
-use crate::graphql::loaders::content::global::entry::EntryLoader;
+use crate::graphql::loaders::content::global::entry::{DraftEntryLoader, EntryLoader};
 use crate::graphql::loaders::content::global::page::PageLoader;
 use crate::graphql::loaders::content::global::playlist::PlaylistLoader;
-use crate::graphql::loaders::content::global::series::SeriesLoader;
-use crate::graphql::loaders::content::global::song::SongLoader;
-use crate::graphql::loaders::content::global::studio::StudioLoader;
-use crate::graphql::loaders::content::global::theme::ThemeLoader;
-use crate::graphql::loaders::content::global::themegroup::ThemeGroupLoader;
+use crate::graphql::loaders::content::global::resource::{DraftResourceLoader, ResourceLoader};
+use crate::graphql::loaders::content::global::series::{DraftSeriesLoader, SeriesLoader};
+use crate::graphql::loaders::content::global::song::{DraftSongLoader, SongLoader};
+use crate::graphql::loaders::content::global::songstaff::SongStaffLoader;
+use crate::graphql::loaders::content::global::studio::{DraftStudioLoader, StudioLoader};
+use crate::graphql::loaders::content::global::synonym::{DraftSynonymLoader, SynonymLoader};
+use crate::graphql::loaders::content::global::theme::{DraftThemeLoader, ThemeLoader};
+use crate::graphql::loaders::content::global::themegroup::{DraftThemeGroupLoader, ThemeGroupLoader};
 use crate::graphql::loaders::content::global::user::UserLoader;
 use crate::graphql::loaders::content::global::video::VideoLoader;
 use crate::graphql::loaders::content::series::series_anime::SeriesAnimeLoader;
@@ -46,6 +51,7 @@ use crate::graphql::loaders::content::song::song_themes::SongThemesLoader;
 use crate::graphql::loaders::content::studio::studio_anime::StudioAnimeLoader;
 use crate::graphql::loaders::content::studio::studio_images::StudioImagesLoader;
 use crate::graphql::loaders::content::studio::studio_resources::StudioResourcesLoader;
+use crate::graphql::loaders::content::submissions::{AnimeSubmissionComparisonLoader, AnimeSubmissionEdgeLoader};
 use crate::graphql::loaders::content::theme::theme_entries::ThemeEntriesLoader;
 use crate::graphql::loaders::content::theme::theme_staffs::ThemeStaffsLoader;
 use crate::graphql::loaders::content::video::video_entries::VideoThemeEntriesLoader;
@@ -84,25 +90,43 @@ pub trait RegisterLoaders {
 
 impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription> {
     fn register_loaders(self, can_bypass: CanBypass) -> Self {
-        self.data(loader(AnimeLoader {}, can_bypass))
+        self
+            // Global
+            .data(loader(AnimeLoader {}, can_bypass))
             .data(loader(ArtistLoader {}, can_bypass))
             .data(loader(AudioLoader {}, can_bypass))
             .data(loader(EntryLoader {}, can_bypass))
             .data(loader(PageLoader {}, can_bypass))
             .data(loader(PlaylistLoader {}, can_bypass))
+            .data(loader(ResourceLoader {}, can_bypass))
             .data(loader(SeriesLoader {}, can_bypass))
             .data(loader(SongLoader {}, can_bypass))
+            .data(loader(SongStaffLoader {}, can_bypass))
             .data(loader(StudioLoader {}, can_bypass))
+            .data(loader(SynonymLoader {}, can_bypass))
             .data(loader(ThemeLoader {}, can_bypass))
             .data(loader(ThemeGroupLoader {}, can_bypass))
             .data(loader(UserLoader {}, can_bypass))
             .data(loader(VideoLoader {}, can_bypass))
+            .data(loader(AnimeSeriesModelLoader {}, can_bypass))
+            .data(loader(AnimeStudioModelLoader {}, can_bypass))
+            // Drafts
+            .data(loader(DraftAnimeLoader {}, can_bypass))
+            .data(loader(DraftArtistLoader {}, can_bypass))
+            .data(loader(DraftEntryLoader {}, can_bypass))
+            .data(loader(DraftSongLoader {}, can_bypass))
+            .data(loader(DraftSeriesLoader {}, can_bypass))
+            .data(loader(DraftStudioLoader {}, can_bypass))
+            .data(loader(DraftThemeLoader {}, can_bypass))
+            .data(loader(DraftThemeGroupLoader {}, can_bypass))
+            .data(loader(DraftResourceLoader {}, can_bypass))
+            .data(loader(DraftSynonymLoader {}, can_bypass))
+            // General
             .data(loader(UserPlaylistsLoader {}, can_bypass))
             .data(loader(UserRatingsLoader {}, can_bypass))
             .data(loader(UserRolesLoader {}, can_bypass))
             .data(loader(UserWatchHistoryLoader {}, can_bypass))
             .data(loader(UserFavoritesLoader {}, can_bypass))
-            .data(loader(AnimeSynonymsLoader {}, can_bypass))
             .data(loader(ThemesLoader {}, can_bypass))
             .data(loader(ThemeEntriesLoader {}, can_bypass))
             .data(loader(EntryVideosLoader {}, can_bypass))
@@ -110,6 +134,7 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(AnimeImagesLoader {}, can_bypass))
             .data(loader(AnimeSeriesLoader {}, can_bypass))
             .data(loader(AnimeStudiosLoader {}, can_bypass))
+            .data(loader(AnimeSynonymsLoader {}, can_bypass))
             .data(loader(ArtistSynonymsLoader {}, can_bypass))
             .data(loader(ArtistResourcesLoader {}, can_bypass))
             .data(loader(ArtistImagesLoader {}, can_bypass))
@@ -131,5 +156,8 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(VideoTracksLoader {}, can_bypass))
             .data(loader(PlaylistTracksLoader {}, can_bypass))
             .data(loader(PlaylistTracksCountLoader {}, can_bypass))
+            // Submissions
+            .data(loader(AnimeSubmissionComparisonLoader {}, can_bypass))
+            .data(loader(AnimeSubmissionEdgeLoader, can_bypass))
     }
 }

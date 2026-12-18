@@ -13,16 +13,10 @@ pub struct SaveArtistMemberInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub artist_id: Option<u64>,
-
-    #[validate(required_without(id))]
     pub submission_artist_id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub member_id: Option<u64>,
-
-    #[validate(required_without(id))]
     pub submission_member_id: Option<u64>,
 
     #[validate(min_length(1), max_length(192))]

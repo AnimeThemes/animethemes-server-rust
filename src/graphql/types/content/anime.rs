@@ -20,23 +20,13 @@ use crate::graphql::types::content::series::Series;
 use crate::graphql::types::content::studio::Studio;
 use crate::graphql::types::content::synonym::Synonym;
 use crate::graphql::types::content::theme::Theme;
-use crate::models::content::Anime as AnimeModel;
+use crate::models::content::{Anime as AnimeModel, DraftAnime as DraftAnimeModel};
 
 #[derive(SimpleObject)]
 pub struct AnimeTitle {
     romaji: String,
     english: Option<String>,
     native: Option<String>,
-}
-
-impl From<&AnimeModel> for AnimeTitle {
-    fn from(model: &AnimeModel) -> Self {
-        Self {
-            romaji: model.title.clone(),
-            english: model.title_english.clone(),
-            native: model.title_native.clone(),
-        }
-    }
 }
 
 /// Represents a production with at least one opening or ending sequence.
@@ -220,16 +210,59 @@ impl Anime {
 
 impl From<AnimeModel> for Anime {
     fn from(model: AnimeModel) -> Self {
-        let title = AnimeTitle::from(&model);
         Self {
             id: model.id,
+            title: AnimeTitle {
+                romaji: model.title,
+                english: model.title_english,
+                native: model.title_native,
+            },
             format: model.format,
             format_localized: model.format.map(|f| f.localize().to_string()),
             season: model.season,
             season_localized: model.season.map(|s| s.localize().to_string()),
             slug: model.slug,
             synopsis: model.synopsis,
-            title,
+            year: model.year,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftAnimeTitle {
+    romaji: Option<String>,
+    english: Option<String>,
+    native: Option<String>,
+}
+
+#[derive(SimpleObject)]
+pub struct DraftAnime {
+    pub id: u64,
+    pub title: DraftAnimeTitle,
+    pub format: Option<AnimeFormat>,
+    pub format_localized: Option<String>,
+    pub season: Option<AnimeSeason>,
+    pub season_localized: Option<String>,
+    pub slug: Option<String>,
+    pub synopsis: Option<String>,
+    pub year: Option<i32>,
+}
+
+impl From<DraftAnimeModel> for DraftAnime {
+    fn from(model: DraftAnimeModel) -> Self {
+        Self {
+            id: model.id,
+            title: DraftAnimeTitle {
+                romaji: model.title,
+                english: model.title_english,
+                native: model.title_native,
+            },
+            format: model.format,
+            format_localized: model.format.map(|value| value.localize().to_string()),
+            season: model.season,
+            season_localized: model.season.map(|value| value.localize().to_string()),
+            slug: model.slug,
+            synopsis: model.synopsis,
             year: model.year,
         }
     }

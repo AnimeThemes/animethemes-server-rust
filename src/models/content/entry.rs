@@ -36,3 +36,16 @@ pub struct Entry {
     #[belongs_to_many(foreign_join_key = "entry_id", related_join_key = "video_id")]
     pub videos: BelongsToMany<Video, EntryVideoPivot>,
 }
+
+#[model(table = "draft_entries")]
+pub struct DraftEntry {
+    #[key]
+    pub id: u64,
+    pub episodes: Option<String>,
+    pub notes: Option<String>,
+    pub nsfw: Option<bool>,
+    pub spoiler: Option<bool>,
+    pub version: Option<i32>,
+    #[default]
+    pub created_at: Timestamp,
+}

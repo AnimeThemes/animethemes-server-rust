@@ -20,3 +20,13 @@ pub struct Series {
     #[belongs_to_many]
     pub anime: BelongsToMany<Anime, AnimeSeriesPivot>,
 }
+
+#[model(table = "draft_series")]
+pub struct DraftSeries {
+    #[key]
+    pub id: u64,
+    pub slug: Option<String>,
+    pub title: Option<String>,
+    #[default]
+    pub created_at: Timestamp,
+}

@@ -14,12 +14,10 @@ pub struct SaveThemeInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub anime_id: Option<u64>,
 
-    pub submission_anime_id: Option<u64>,
+    pub submission_id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub r#type: Option<ThemeType>,
 
     #[validate(min_value(1), max_value(99))]
@@ -28,12 +26,10 @@ pub struct SaveThemeInput {
     pub slug: Option<String>,
 
     pub group_id: Sometimes<Option<u64>>,
-
-    pub submission_group_id: Option<u64>,
+    pub group_submission_id: Option<u64>,
 
     pub song_id: Sometimes<Option<u64>>,
-
-    pub submission_song_id: Option<u64>,
+    pub song_submission_id: Option<u64>,
 }
 
 pub struct SaveThemeAction;

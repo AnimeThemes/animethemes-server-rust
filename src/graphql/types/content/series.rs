@@ -5,19 +5,11 @@ use crate::graphql::loaders::content::series::series_anime::SeriesAnimeLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::anime::Anime;
 use crate::graphql::types::content::anime_series::{AnimeSeriesEdgeFields, SeriesAnimeConnection, SeriesAnimeEdge};
-use crate::models::content::Series as SeriesModel;
+use crate::models::content::{DraftSeries as DraftSeriesModel, Series as SeriesModel};
 
 #[derive(SimpleObject)]
 pub struct SeriesTitle {
     romaji: String,
-}
-
-impl From<&SeriesModel> for SeriesTitle {
-    fn from(model: &SeriesModel) -> Self {
-        Self {
-            romaji: model.title.clone(),
-        }
-    }
 }
 
 /// Represents a collection of related anime.
@@ -70,11 +62,32 @@ impl Series {
 
 impl From<SeriesModel> for Series {
     fn from(model: SeriesModel) -> Self {
-        let title = SeriesTitle::from(&model);
         Self {
             id: model.id,
             slug: model.slug,
-            title,
+            title: SeriesTitle { romaji: model.title },
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftSeriesTitle {
+    romaji: Option<String>,
+}
+
+#[derive(SimpleObject)]
+pub struct DraftSeries {
+    pub id: u64,
+    pub title: DraftSeriesTitle,
+    pub slug: Option<String>,
+}
+
+impl From<DraftSeriesModel> for DraftSeries {
+    fn from(model: DraftSeriesModel) -> Self {
+        Self {
+            id: model.id,
+            slug: model.slug,
+            title: DraftSeriesTitle { romaji: model.title },
         }
     }
 }

@@ -7,7 +7,7 @@ use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::entry_video::{EntryVideoConnection, EntryVideoEdge, EntryVideoEdgeFields};
 use crate::graphql::types::content::theme::Theme;
 use crate::graphql::types::content::video::Video;
-use crate::models::content::Entry as EntryModel;
+use crate::models::content::{DraftEntry as DraftEntryModel, Entry as EntryModel};
 
 /// Represents a version of a theme.
 ///
@@ -82,6 +82,29 @@ impl From<EntryModel> for Entry {
             nsfw: model.nsfw,
             spoiler: model.spoiler,
             tracks_count: model.tracks_count,
+            version: model.version,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftEntry {
+    pub id: u64,
+    pub episodes: Option<String>,
+    pub notes: Option<String>,
+    pub nsfw: Option<bool>,
+    pub spoiler: Option<bool>,
+    pub version: Option<i32>,
+}
+
+impl From<DraftEntryModel> for DraftEntry {
+    fn from(model: DraftEntryModel) -> Self {
+        Self {
+            id: model.id,
+            episodes: model.episodes,
+            notes: model.notes,
+            nsfw: model.nsfw,
+            spoiler: model.spoiler,
             version: model.version,
         }
     }

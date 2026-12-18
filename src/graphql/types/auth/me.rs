@@ -10,6 +10,7 @@ use crate::graphql::enums::sort::user::favorite_sort::FavoriteSort;
 use crate::graphql::enums::sort::user::rating_sort::RatingSort;
 use crate::graphql::enums::sort::user::watchhistory_sort::WatchHistorySort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
+use crate::graphql::loaders::auth::user::user_anime_submissions::UserAnimeSubmissionsLoader;
 use crate::graphql::loaders::auth::user::user_favorites::{
     UserFavoritesLoader, UserFavoritesLoaderKey, UserFavoritesLoaderQuery,
 };
@@ -19,6 +20,7 @@ use crate::graphql::loaders::auth::user::user_ratings::{
 use crate::graphql::loaders::auth::user::user_roles::UserRolesLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::auth::role::Role;
+use crate::graphql::types::content::submissions::AnimeSubmission;
 use crate::graphql::types::list::playlist::Playlist;
 use crate::graphql::types::user::favorite::Favorite;
 use crate::graphql::types::user::rating::Rating;
@@ -191,5 +193,13 @@ impl Me {
             .unwrap_or_default();
 
         Ok(models.into_iter().map(Rating::from).collect())
+    }
+
+    async fn anime_submissions(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmission>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<UserAnimeSubmissionsLoader>>();
+
+        let models = loader.load_one(self.id).await?.unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmission::from).collect())
     }
 }

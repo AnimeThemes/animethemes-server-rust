@@ -1,0 +1,602 @@
+use async_graphql::{ComplexObject, Context, Object, Result, SimpleObject};
+
+use crate::enums::SubmissionStatus;
+use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
+use crate::graphql::loaders::content::global::animeseries::AnimeSeriesModelLoader;
+use crate::graphql::loaders::content::global::animestudio::AnimeStudioModelLoader;
+use crate::graphql::loaders::content::global::artist::{ArtistLoader, DraftArtistLoader};
+use crate::graphql::loaders::content::global::entry::{DraftEntryLoader, EntryLoader};
+use crate::graphql::loaders::content::global::resource::{DraftResourceLoader, ResourceLoader};
+use crate::graphql::loaders::content::global::series::{DraftSeriesLoader, SeriesLoader};
+use crate::graphql::loaders::content::global::song::{DraftSongLoader, SongLoader};
+use crate::graphql::loaders::content::global::songstaff::SongStaffLoader;
+use crate::graphql::loaders::content::global::studio::{DraftStudioLoader, StudioLoader};
+use crate::graphql::loaders::content::global::synonym::{DraftSynonymLoader, SynonymLoader};
+use crate::graphql::loaders::content::global::theme::{DraftThemeLoader, ThemeLoader};
+use crate::graphql::loaders::content::global::themegroup::{DraftThemeGroupLoader, ThemeGroupLoader};
+use crate::graphql::loaders::content::global::user::UserLoader;
+use crate::graphql::loaders::content::submissions::{
+    AnimeSubmissionComparisonLoader, AnimeSubmissionComparisonLoaderKey, AnimeSubmissionEdgeLoader,
+};
+use crate::graphql::loaders::loaders::SharedDataLoader;
+use crate::graphql::types::auth::user::User;
+use crate::graphql::types::content::anime::{Anime, DraftAnime};
+use crate::graphql::types::content::anime_series::AnimeSeries;
+use crate::graphql::types::content::anime_studios::AnimeStudio;
+use crate::graphql::types::content::artist::{Artist, DraftArtist};
+use crate::graphql::types::content::entry::{DraftEntry, Entry};
+use crate::graphql::types::content::resource::{DraftExternalResource, ExternalResource};
+use crate::graphql::types::content::series::{DraftSeries, Series};
+use crate::graphql::types::content::song::Song;
+use crate::graphql::types::content::song_staff::SongStaff;
+use crate::graphql::types::content::studio::{DraftStudio, Studio};
+use crate::graphql::types::content::synonym::{DraftSynonym, Synonym};
+use crate::graphql::types::content::theme::{DraftTheme, Theme};
+use crate::graphql::types::content::themegroup::{DraftThemeGroup, ThemeGroup};
+use crate::models::content::{
+    SubmissionAnime, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+};
+
+#[derive(SimpleObject)]
+#[graphql(complex)]
+pub struct AnimeSubmission {
+    pub id: u64,
+
+    #[graphql(skip)]
+    pub submitter_id: Option<u64>,
+
+    #[graphql(skip)]
+    pub moderator_id: Option<u64>,
+
+    #[graphql(skip)]
+    pub anime_id: Option<u64>,
+
+    #[graphql(skip)]
+    pub anime_submission_id: Option<u64>,
+
+    /// The sources to support the submission
+    pub sources: String,
+    /// The notes from who handled the submission
+    pub moderator_notes: Option<String>,
+    /// The current status of the submission
+    pub status: SubmissionStatus,
+}
+
+#[ComplexObject]
+impl AnimeSubmission {
+    /// Who made the submission
+    async fn submitter(&self, ctx: &Context<'_>) -> Result<Option<User>> {
+        let Some(user_id) = self.submitter_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<UserLoader>>();
+
+        Ok(loader.load_one(user_id).await?.map(Into::into))
+    }
+
+    /// Who handled the submission
+    async fn moderator(&self, ctx: &Context<'_>) -> Result<Option<User>> {
+        let Some(moderator_id) = self.moderator_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<UserLoader>>();
+
+        Ok(loader.load_one(moderator_id).await?.map(Into::into))
+    }
+
+    /// The anime who is pending a submission
+    async fn anime(&self, ctx: &Context<'_>) -> Result<Option<Anime>> {
+        let Some(anime_id) = self.anime_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeLoader>>();
+
+        Ok(loader.load_one(anime_id).await?.map(Into::into))
+    }
+
+    /// The requested changes to the anime
+    async fn submission(&self, ctx: &Context<'_>) -> Result<Option<DraftAnime>> {
+        let Some(anime_submission_id) = self.anime_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftAnimeLoader>>();
+
+        Ok(loader.load_one(anime_submission_id).await?.map(Into::into))
+    }
+
+    async fn synonyms(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::Synonym,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
+    async fn resources(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::Resource,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
+    async fn themes(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::Theme,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
+    async fn entries(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::Entry,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
+    async fn song_staffs(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::SongStaff,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
+    async fn series(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::AnimeSeries,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
+    async fn studios(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::AnimeStudio,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+}
+
+/// Snapshot of the database
+pub struct AnimeSubmissionComparison {
+    pub id: u64,
+    anime_series_id: Option<u64>,
+    anime_studio_id: Option<u64>,
+    theme_id: Option<u64>,
+    entry_id: Option<u64>,
+    resource_id: Option<u64>,
+    synonym_id: Option<u64>,
+    song_staff_id: Option<u64>,
+}
+
+#[Object]
+impl AnimeSubmissionComparison {
+    /// The requested changes to the snapshot
+    async fn submission(&self, ctx: &Context<'_>) -> Result<AnimeSubmissionEdge> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionEdgeLoader>>();
+
+        let model = loader.load_one(self.id).await?.ok_or("Submission edge not found")?;
+
+        Ok(model.into())
+    }
+
+    /// The series pivot, currently unused because we have no pivots for anime series
+    async fn series(&self, ctx: &Context<'_>) -> Result<Option<AnimeSeries>> {
+        let Some(anime_series_id) = self.anime_series_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSeriesModelLoader>>();
+
+        Ok(loader.load_one(anime_series_id).await?.map(Into::into))
+    }
+
+    /// The studio pivot, currently unused because we have no pivots for anime studios
+    async fn studio(&self, ctx: &Context<'_>) -> Result<Option<AnimeStudio>> {
+        let Some(anime_studio_id) = self.anime_studio_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeStudioModelLoader>>();
+
+        Ok(loader.load_one(anime_studio_id).await?.map(Into::into))
+    }
+
+    /// The theme pending an update
+    async fn theme(&self, ctx: &Context<'_>) -> Result<Option<Theme>> {
+        let Some(theme_id) = self.theme_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<ThemeLoader>>();
+
+        Ok(loader.load_one(theme_id).await?.map(Into::into))
+    }
+
+    /// The entry pending an update
+    async fn entry(&self, ctx: &Context<'_>) -> Result<Option<Entry>> {
+        let Some(entry_id) = self.entry_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<EntryLoader>>();
+
+        Ok(loader.load_one(entry_id).await?.map(Into::into))
+    }
+
+    /// The resource pending an update
+    async fn resource(&self, ctx: &Context<'_>) -> Result<Option<ExternalResource>> {
+        let Some(resource_id) = self.resource_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<ResourceLoader>>();
+
+        Ok(loader.load_one(resource_id).await?.map(Into::into))
+    }
+
+    /// The synonym pending an update
+    async fn synonym(&self, ctx: &Context<'_>) -> Result<Option<Synonym>> {
+        let Some(synonym_id) = self.synonym_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<SynonymLoader>>();
+
+        Ok(loader.load_one(synonym_id).await?.map(Into::into))
+    }
+
+    /// The song staff pending an update
+    async fn song_staff(&self, ctx: &Context<'_>) -> Result<Option<SongStaff>> {
+        let Some(song_staff_id) = self.song_staff_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<SongStaffLoader>>();
+
+        Ok(loader.load_one(song_staff_id).await?.map(Into::into))
+    }
+}
+
+/// The proposed fields to update or a new draft
+#[derive(SimpleObject, Default)]
+#[graphql(complex)]
+pub struct AnimeSubmissionEdge {
+    pub id: u64,
+    #[graphql(skip)]
+    theme_submission_id: Option<u64>,
+    #[graphql(skip)]
+    entry_submission_id: Option<u64>,
+    #[graphql(skip)]
+    resource_submission_id: Option<u64>,
+    #[graphql(skip)]
+    synonym_submission_id: Option<u64>,
+    #[graphql(skip)]
+    song_id: Option<u64>,
+    #[graphql(skip)]
+    song_submission_id: Option<u64>,
+    #[graphql(skip)]
+    group_id: Option<u64>,
+    #[graphql(skip)]
+    group_submission_id: Option<u64>,
+    #[graphql(skip)]
+    artist_id: Option<u64>,
+    #[graphql(skip)]
+    artist_submission_id: Option<u64>,
+    #[graphql(skip)]
+    member_id: Option<u64>,
+    #[graphql(skip)]
+    member_submission_id: Option<u64>,
+    #[graphql(skip)]
+    series_id: Option<u64>,
+    #[graphql(skip)]
+    series_submission_id: Option<u64>,
+    #[graphql(skip)]
+    studio_id: Option<u64>,
+    #[graphql(skip)]
+    studio_submission_id: Option<u64>,
+
+    /// Updated pivot field for song-staff or artist-member
+    pub alias: Option<String>,
+    /// Updated pivot field for song-staff or artist-member
+    pub r#as: Option<String>,
+    /// Updated pivot field for song-staff
+    pub member_alias: Option<String>,
+    /// Updated pivot field for song-staff
+    pub member_as: Option<String>,
+    /// Updated pivot field for artist-member
+    pub notes: Option<String>,
+    /// Updated pivot field for song-staff
+    pub role: Option<String>,
+    /// Updated pivot field for song-staff or artist-member
+    pub relevance: Option<i64>,
+}
+
+#[ComplexObject]
+impl AnimeSubmissionEdge {
+    /// The requested changes to the existing theme or a new theme
+    async fn theme_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftTheme>> {
+        let Some(theme_submission_id) = self.theme_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftThemeLoader>>();
+
+        Ok(loader.load_one(theme_submission_id).await?.map(Into::into))
+    }
+
+    /// The requested changes to the existing entry or a new entry
+    async fn entry_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftEntry>> {
+        let Some(entry_submission_id) = self.entry_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftEntryLoader>>();
+
+        Ok(loader.load_one(entry_submission_id).await?.map(Into::into))
+    }
+
+    /// The requested changes to the existing resource or a new resource
+    async fn resource_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftExternalResource>> {
+        let Some(id) = self.resource_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftResourceLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The requested changes to the existing synonym or a new synonym
+    async fn synonym_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftSynonym>> {
+        let Some(id) = self.synonym_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftSynonymLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The existing song to be associated with the theme
+    async fn song(&self, ctx: &Context<'_>) -> Result<Option<Song>> {
+        let Some(id) = self.song_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<SongLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The requested changes to the existing song or a new song
+    async fn song_submission(&self, ctx: &Context<'_>) -> Result<Option<Song>> {
+        let Some(id) = self.song_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftSongLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The existing group to be associated with the theme
+    async fn group(&self, ctx: &Context<'_>) -> Result<Option<ThemeGroup>> {
+        let Some(id) = self.group_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<ThemeGroupLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The requested changes to the existing group or a new group
+    async fn group_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftThemeGroup>> {
+        let Some(id) = self.group_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftThemeGroupLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The existing artist to be associated with the song staff
+    async fn artist(&self, ctx: &Context<'_>) -> Result<Option<Artist>> {
+        let Some(id) = self.artist_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<ArtistLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The requested changes to the existing artist or a new artist to the song staff
+    async fn artist_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftArtist>> {
+        let Some(id) = self.artist_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftArtistLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The existing member to be associated with the song staff
+    async fn member(&self, ctx: &Context<'_>) -> Result<Option<Artist>> {
+        let Some(id) = self.member_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<ArtistLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The requested changes to the existing member or a new member to the song staff
+    async fn member_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftArtist>> {
+        let Some(id) = self.member_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftArtistLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The existing series to be associated with the anime
+    async fn series(&self, ctx: &Context<'_>) -> Result<Option<Series>> {
+        let Some(id) = self.series_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<SeriesLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The new series to be associated with the anime
+    async fn series_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftSeries>> {
+        let Some(id) = self.series_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftSeriesLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The existing studio to be associated with the anime
+    async fn studio(&self, ctx: &Context<'_>) -> Result<Option<Studio>> {
+        let Some(id) = self.studio_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<StudioLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The new studio to be associated with the anime
+    async fn studio_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftStudio>> {
+        let Some(id) = self.studio_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftStudioLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+}
+
+impl From<SubmissionAnime> for AnimeSubmission {
+    fn from(model: SubmissionAnime) -> Self {
+        Self {
+            id: model.id,
+            sources: model.sources.clone(),
+            moderator_notes: model.moderator_notes.clone(),
+            status: model.status,
+            submitter_id: model.user_id,
+            moderator_id: model.moderator_id,
+            anime_id: model.anime_id,
+            anime_submission_id: model.anime_submission_id,
+        }
+    }
+}
+
+impl From<SubmissionAnimeComparison> for AnimeSubmissionComparison {
+    fn from(model: SubmissionAnimeComparison) -> Self {
+        Self {
+            id: model.id,
+            anime_series_id: model.anime_series_id,
+            anime_studio_id: model.anime_studio_id,
+            theme_id: model.theme_id,
+            entry_id: model.entry_id,
+            resource_id: model.resource_id,
+            synonym_id: model.synonym_id,
+            song_staff_id: model.song_staff_id,
+        }
+    }
+}
+impl From<SubmissionAnimeEdge> for AnimeSubmissionEdge {
+    fn from(model: SubmissionAnimeEdge) -> Self {
+        Self {
+            id: model.id,
+            theme_submission_id: model.theme_submission_id,
+            entry_submission_id: model.entry_submission_id,
+            resource_submission_id: model.resource_submission_id,
+            synonym_submission_id: model.synonym_submission_id,
+            song_id: model.song_id,
+            song_submission_id: model.song_submission_id,
+            group_id: model.group_id,
+            group_submission_id: model.group_submission_id,
+            artist_id: model.artist_id,
+            artist_submission_id: model.artist_submission_id,
+            member_id: model.member_id,
+            member_submission_id: model.member_submission_id,
+            series_id: model.series_id,
+            series_submission_id: model.series_submission_id,
+            studio_id: model.studio_id,
+            studio_submission_id: model.studio_submission_id,
+            alias: model.alias.clone(),
+            r#as: model.r#as.clone(),
+            member_alias: model.member_alias.clone(),
+            member_as: model.member_as.clone(),
+            notes: model.notes.clone(),
+            role: model.role.clone(),
+            relevance: model.relevance,
+        }
+    }
+}

@@ -19,3 +19,13 @@ pub struct ThemeGroup {
     #[has_many(foreign_key = "group_id")]
     pub themes: HasMany<Theme>,
 }
+
+#[model(table = "draft_groups")]
+pub struct DraftThemeGroup {
+    #[key]
+    pub id: u64,
+    pub name: Option<String>,
+    pub slug: Option<String>,
+    #[default]
+    pub created_at: Timestamp,
+}

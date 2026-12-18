@@ -1,12 +1,17 @@
 pub mod anime;
+pub mod animeseries;
+pub mod animestudio;
 pub mod artist;
 pub mod audio;
 pub mod entry;
 pub mod page;
 pub mod playlist;
+pub mod resource;
 pub mod series;
 pub mod song;
+pub mod songstaff;
 pub mod studio;
+pub mod synonym;
 pub mod theme;
 pub mod themegroup;
 pub mod user;

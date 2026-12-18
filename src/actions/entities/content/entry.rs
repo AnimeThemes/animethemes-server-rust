@@ -13,7 +13,6 @@ pub struct SaveEntryInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub theme_id: Option<u64>,
 
     pub submission_theme_id: Option<u64>,
@@ -24,13 +23,11 @@ pub struct SaveEntryInput {
     #[validate(min_length(1), max_length(500))]
     pub notes: Sometimes<Option<String>>,
 
-    #[validate(required_without(id))]
     pub nsfw: Option<bool>,
 
-    #[validate(required_without(id))]
     pub spoiler: Option<bool>,
 
-    #[validate(required_without(id), min_value(1), max_value(100))]
+    #[validate(min_value(1), max_value(100))]
     pub version: Option<i32>,
 }
 

@@ -13,7 +13,7 @@ use crate::graphql::types::content::entry::Entry;
 use crate::graphql::types::content::song::Song;
 use crate::graphql::types::content::theme_staff::ThemeStaff;
 use crate::graphql::types::content::themegroup::ThemeGroup;
-use crate::models::content::Theme as ThemeModel;
+use crate::models::content::{DraftTheme as DraftThemeModel, Theme as ThemeModel};
 
 /// Represents an OP or ED sequence for an anime.
 ///
@@ -97,6 +97,25 @@ impl From<ThemeModel> for Theme {
             slug: model.slug,
             r#type: model.r#type,
             type_localized: model.r#type.localize().to_string(),
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftTheme {
+    pub id: u64,
+    pub sequence: Option<i32>,
+    pub slug: Option<String>,
+    pub r#type: Option<ThemeType>,
+}
+
+impl From<DraftThemeModel> for DraftTheme {
+    fn from(model: DraftThemeModel) -> Self {
+        Self {
+            id: model.id,
+            sequence: model.sequence,
+            slug: model.slug,
+            r#type: model.r#type,
         }
     }
 }

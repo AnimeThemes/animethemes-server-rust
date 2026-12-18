@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::ResourceSite;
 use crate::graphql::utils::format_datetime;
-use crate::models::content::Resource;
+use crate::models::content::{DraftResource, Resource};
 
 /// Represents a site with supplementary information for another resource such as an anime or artist.
 ///
@@ -54,6 +54,27 @@ impl From<Resource> for ExternalResource {
             r#as: model.r#as,
             created_at: model.created_at,
             updated_at: model.updated_at,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftExternalResource {
+    pub id: u64,
+    pub external_id: Option<i32>,
+    pub link: Option<String>,
+    pub site: Option<ResourceSite>,
+    pub r#as: Option<String>,
+}
+
+impl From<DraftResource> for DraftExternalResource {
+    fn from(model: DraftResource) -> Self {
+        Self {
+            id: model.id,
+            external_id: model.external_id,
+            link: model.link,
+            site: model.site,
+            r#as: model.r#as,
         }
     }
 }

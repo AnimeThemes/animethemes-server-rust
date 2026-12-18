@@ -43,3 +43,19 @@ pub struct Anime {
     #[belongs_to_many(foreign_join_key = "anime_id", related_join_key = "studio_id")]
     pub studios: BelongsToMany<Studio, AnimeStudioPivot>,
 }
+
+#[model(table = "draft_anime")]
+pub struct DraftAnime {
+    #[key]
+    pub id: u64,
+    pub format: Option<AnimeFormat>,
+    pub season: Option<AnimeSeason>,
+    pub slug: Option<String>,
+    pub synopsis: Option<String>,
+    pub title: Option<String>,
+    pub title_english: Option<String>,
+    pub title_native: Option<String>,
+    pub year: Option<i32>,
+    #[default]
+    pub created_at: Timestamp,
+}

@@ -1,5 +1,5 @@
 use async_graphql::Enum;
-use laravel::db::{Decode, Row, Value};
+use laravel::db::{Decode, Nullable, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
@@ -63,5 +63,11 @@ impl LocalizedEnum for ThemeType {
             ThemeType::ED => "ED",
             ThemeType::IN => "IN",
         }
+    }
+}
+
+impl Nullable for ThemeType {
+    fn null() -> Value<'static> {
+        Value::Integer(None)
     }
 }
