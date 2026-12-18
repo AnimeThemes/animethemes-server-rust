@@ -3,7 +3,7 @@ use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::synonym::{SaveSynonymAction, SaveSynonymInput};
-use crate::graphql::types::content::synonym::Synonym;
+use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Synonym as SynonymModel;
 use crate::policies::content::synonym::SynonymPolicy;
@@ -13,7 +13,7 @@ pub struct SynonymMutation;
 
 #[Object]
 impl SynonymMutation {
-    async fn save_synonym(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveSynonymInput) -> Result<Synonym> {
+    async fn save_synonym(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveSynonymInput) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
             .user()
@@ -21,33 +21,9 @@ impl SynonymMutation {
             .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let model = if let Some(id) = id {
-            Some(
-                SynonymModel::query()
-                    .find(id)
-                    .await?
-                    .ok_or(AppError::NotFound)
-                    .extend()?,
-            )
-        } else {
-            None
-        };
+        let id = SaveSynonymAction::save(id, input, &user).await.extend()?;
 
-        if let Some(synonym) = &model {
-            user.authorize(SynonymPolicy::update, &synonym)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        } else {
-            user.authorize(SynonymPolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        }
-
-        let synonym = SaveSynonymAction::save(model, input, &user).await.extend()?;
-
-        Ok(synonym.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_synonym(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {

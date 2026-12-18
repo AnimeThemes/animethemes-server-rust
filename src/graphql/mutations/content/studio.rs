@@ -3,7 +3,7 @@ use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::studio::{SaveStudioAction, SaveStudioInput};
-use crate::graphql::types::content::studio::Studio;
+use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Studio as StudioModel;
 use crate::policies::content::studio::StudioPolicy;
@@ -13,7 +13,7 @@ pub struct StudioMutation;
 
 #[Object]
 impl StudioMutation {
-    async fn save_studio(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveStudioInput) -> Result<Studio> {
+    async fn save_studio(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveStudioInput) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
             .user()
@@ -21,33 +21,9 @@ impl StudioMutation {
             .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let model = if let Some(id) = id {
-            Some(
-                StudioModel::query()
-                    .find(id)
-                    .await?
-                    .ok_or(AppError::NotFound)
-                    .extend()?,
-            )
-        } else {
-            None
-        };
+        let id = SaveStudioAction::save(id, input, &user).await.extend()?;
 
-        if let Some(studio) = &model {
-            user.authorize(StudioPolicy::update, &studio)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        } else {
-            user.authorize(StudioPolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        }
-
-        let studio = SaveStudioAction::save(model, input, &user).await.extend()?;
-
-        Ok(studio.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_studio(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {

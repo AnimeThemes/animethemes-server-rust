@@ -4,8 +4,9 @@ use serde::Deserialize;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
-use crate::models::content::Artist;
+use crate::models::content::{Artist, DraftArtist};
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveArtistInput")]
@@ -36,7 +37,38 @@ pub struct ArtistNameInput {
 pub struct SaveArtistAction;
 
 impl SaveArtistAction {
-    pub async fn save(artist: Option<Artist>, mut input: SaveArtistInput, _user: &User) -> Result<Artist, AppError> {
+    pub async fn save(id: Option<u64>, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+        if !user.is_moderator() {
+            return Self::save_submission(id, input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Artist::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(_id: Option<u64>, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+        authorize_submission(user).await?;
+
+        let name = input.name.as_ref();
+
+        let draft = DraftArtist::create()
+            .name(name.and_then(|value| value.main.as_deref()))
+            .name_native(name.and_then(|value| value.native.as_deref()))
+            .slug(input.slug.as_deref())
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(
+        artist: Option<Artist>,
+        mut input: SaveArtistInput,
+        _user: &User,
+    ) -> Result<Artist, AppError> {
         input.id = artist.as_ref().map(|a| a.id);
 
         if let Some(name) = input.name.as_mut() {
@@ -48,8 +80,8 @@ impl SaveArtistAction {
         let name = input.name.as_ref();
 
         let values = Artist::create()
-            .when_some(name.and_then(|n| n.main.as_deref()), |b, v| b.name(v))
-            .when_some(name.and_then(|n| n.native.as_deref()), |b, v| b.name_native(v))
+            .when_some(name.and_then(|value| value.main.as_deref()), |b, v| b.name(v))
+            .when_some(name.and_then(|value| value.native.as_deref()), |b, v| b.name_native(v))
             .when_some(input.slug, |b, v| b.slug(v));
 
         let artist = match artist {

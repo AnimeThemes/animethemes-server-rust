@@ -4,8 +4,9 @@ use serde::Deserialize;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
-use crate::models::content::Series;
+use crate::models::content::{DraftSeries, Series};
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveSeriesInput")]
@@ -33,7 +34,43 @@ pub struct SeriesTitleInput {
 pub struct SaveSeriesAction;
 
 impl SaveSeriesAction {
-    pub async fn save(series: Option<Series>, mut input: SaveSeriesInput, _user: &User) -> Result<Series, AppError> {
+    pub async fn save(id: Option<u64>, input: SaveSeriesInput, user: &User) -> Result<u64, AppError> {
+        if !user.is_moderator() {
+            return Self::save_submission(id, input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Series::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(id: Option<u64>, input: SaveSeriesInput, user: &User) -> Result<u64, AppError> {
+        if id.is_some() {
+            return Err(AppError::ForbiddenWithMessage(
+                "Existing series and studios can only be associated with an anime submission.".into(),
+            ));
+        }
+
+        authorize_submission(user).await?;
+
+        let title = input.title.as_ref();
+
+        let draft = DraftSeries::create()
+            .title(title.and_then(|value| value.romaji.as_deref()))
+            .slug(input.slug.as_deref())
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(
+        series: Option<Series>,
+        mut input: SaveSeriesInput,
+        _user: &User,
+    ) -> Result<Series, AppError> {
         input.id = series.as_ref().map(|a| a.id);
 
         if let Some(title) = input.title.as_mut() {

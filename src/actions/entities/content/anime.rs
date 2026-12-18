@@ -4,11 +4,12 @@ use serde::Deserialize;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::{authorize_submission, check_anime, submission};
 use crate::enums::SubmissionStatus;
 use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::Anime;
+use crate::models::content::{Anime, DraftAnime, SubmissionAnime};
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveAnimeInput")]
@@ -34,7 +35,8 @@ pub struct SaveAnimeInput {
     // Submission
     pub submission_sources: Option<String>,
     pub submission_id: Option<u64>,
-    pub moderator_notes: Option<String>,
+    pub moderator_notes: Sometimes<Option<String>>,
+    pub moderator_id: Option<u64>,
     pub status: Option<SubmissionStatus>,
 }
 
@@ -57,7 +59,85 @@ pub struct AnimeTitleInput {
 pub struct SaveAnimeAction;
 
 impl SaveAnimeAction {
-    pub async fn save(anime: Option<Anime>, mut input: SaveAnimeInput, _user: &User) -> Result<Anime, AppError> {
+    pub async fn save(id: Option<u64>, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
+        if let Some(submission_id) = input.submission_id {
+            return Self::review_submission(submission_id, id, input, user).await;
+        }
+
+        if !user.is_moderator() {
+            return Self::create_submission(id, input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Anime::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn create_submission(id: Option<u64>, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
+        authorize_submission(user).await?;
+
+        if input.status.is_some()
+            || input.moderator_id.is_some()
+            || !matches!(input.moderator_notes.0, LaravelSometimes::Missing)
+        {
+            return Err(AppError::Forbidden);
+        }
+
+        let tx = laravel::db::begin().await?;
+        let title = input.title.unwrap_or_default();
+
+        let draft = DraftAnime::create()
+            .when_some(title.romaji, |b, v| b.title(Some(v)))
+            .when_defined(title.english, |b, v| b.title_english(v))
+            .when_defined(title.native, |b, v| b.title_native(v))
+            .when_some(input.slug, |b, v| b.slug(Some(v)))
+            .when_defined(input.season, |b, v| b.season(v))
+            .when_defined(input.year, |b, v| b.year(v))
+            .when_defined(input.format, |b, v| b.format(v))
+            .when_defined(input.synopsis, |b, v| b.synopsis(v))
+            .await?;
+
+        let submission = SubmissionAnime::create()
+            .anime_id(id)
+            .anime_submission_id(Some(draft.id))
+            .user_id(Some(user.id))
+            .sources(input.submission_sources.unwrap_or_default())
+            .status(SubmissionStatus::Pending)
+            .await?;
+
+        tx.commit().await?;
+
+        Ok(submission.id)
+    }
+
+    async fn review_submission(
+        submission_id: u64,
+        anime_id: Option<u64>,
+        input: SaveAnimeInput,
+        user: &User,
+    ) -> Result<u64, AppError> {
+        if !user.is_moderator() {
+            return Err(AppError::Forbidden);
+        }
+
+        let mut submission = submission(Some(submission_id), user).await?;
+
+        check_anime(&submission, anime_id)?;
+
+        submission
+            .update()
+            .moderator_id(Some(input.moderator_id.unwrap_or(user.id)))
+            .when_some(input.status, |b, v| b.status(v))
+            .when_defined(input.moderator_notes, |b, v| b.moderator_notes(v))
+            .await?;
+
+        Ok(submission_id)
+    }
+
+    async fn save_published(anime: Option<Anime>, mut input: SaveAnimeInput, _user: &User) -> Result<Anime, AppError> {
         input.id = anime.as_ref().map(|a| a.id);
 
         if let Some(title) = input.title.as_mut() {

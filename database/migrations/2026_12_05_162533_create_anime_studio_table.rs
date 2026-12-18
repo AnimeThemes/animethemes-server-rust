@@ -10,7 +10,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
 
             table.big_integer("anime_id").unsigned();
-            table.foreign("anime_id").references("animes", "anime_id").cascade_on_delete();
+            table.foreign("anime_id").references("anime", "anime_id").cascade_on_delete();
 
             table.big_integer("studio_id").unsigned();
             table.foreign("studio_id").references("studios", "studio_id").cascade_on_delete();

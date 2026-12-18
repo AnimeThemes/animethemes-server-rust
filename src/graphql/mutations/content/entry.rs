@@ -3,7 +3,7 @@ use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::entry::{SaveEntryAction, SaveEntryInput};
-use crate::graphql::types::content::entry::Entry;
+use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Entry as EntryModel;
 use crate::policies::content::entry::EntryPolicy;
@@ -13,7 +13,7 @@ pub struct EntryMutation;
 
 #[Object]
 impl EntryMutation {
-    async fn save_entry(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveEntryInput) -> Result<Entry> {
+    async fn save_entry(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveEntryInput) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
             .user()
@@ -21,27 +21,9 @@ impl EntryMutation {
             .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let model = if let Some(id) = id {
-            Some(EntryModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?)
-        } else {
-            None
-        };
+        let id = SaveEntryAction::save(id, input, &user).await.extend()?;
 
-        if let Some(entry) = &model {
-            user.authorize(EntryPolicy::update, &entry)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        } else {
-            user.authorize(EntryPolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        }
-
-        let entry = SaveEntryAction::save(model, input, &user).await.extend()?;
-
-        Ok(entry.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_entry(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {

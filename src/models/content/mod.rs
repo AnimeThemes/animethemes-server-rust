@@ -34,7 +34,10 @@ pub use series::{DraftSeries, Series};
 pub use song::{DraftSong, Song};
 pub use song_staff::SongStaff;
 pub use studio::{DraftStudio, Studio};
-pub use submissions::{SubmissionAnime, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge};
+pub use submissions::{
+    SubmissionAnime, SubmissionAnimeComparison, SubmissionAnimeComparisonCreate, SubmissionAnimeComparisonType,
+    SubmissionAnimeEdge, SubmissionAnimeEdgeCreate,
+};
 pub use synonym::{DraftSynonym, Synonym};
 pub use theme::{DraftTheme, Theme};
 pub use theme_staff::ThemeStaff;

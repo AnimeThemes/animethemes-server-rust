@@ -3,7 +3,7 @@ use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::song::{SaveSongAction, SaveSongInput};
-use crate::graphql::types::content::song::Song;
+use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Song as SongModel;
 use crate::policies::content::song::SongPolicy;
@@ -13,7 +13,7 @@ pub struct SongMutation;
 
 #[Object]
 impl SongMutation {
-    async fn save_song(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveSongInput) -> Result<Song> {
+    async fn save_song(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveSongInput) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
             .user()
@@ -21,27 +21,9 @@ impl SongMutation {
             .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let model = if let Some(id) = id {
-            Some(SongModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?)
-        } else {
-            None
-        };
+        let id = SaveSongAction::save(id, input, &user).await.extend()?;
 
-        if let Some(song) = &model {
-            user.authorize(SongPolicy::update, &song)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        } else {
-            user.authorize(SongPolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        }
-
-        let song = SaveSongAction::save(model, input, &user).await.extend()?;
-
-        Ok(song.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_song(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {

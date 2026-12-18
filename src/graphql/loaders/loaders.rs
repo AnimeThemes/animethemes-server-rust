@@ -6,6 +6,7 @@ use async_graphql::{EmptySubscription, SchemaBuilder};
 use laravel::config;
 
 use crate::config::graphql::GraphqlConfig;
+use crate::graphql::loaders::auth::user::user_anime_submissions::UserAnimeSubmissionsLoader;
 use crate::graphql::loaders::auth::user::user_favorites::UserFavoritesLoader;
 use crate::graphql::loaders::auth::user::user_playlists::UserPlaylistsLoader;
 use crate::graphql::loaders::auth::user::user_ratings::UserRatingsLoader;
@@ -127,6 +128,7 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(UserRolesLoader {}, can_bypass))
             .data(loader(UserWatchHistoryLoader {}, can_bypass))
             .data(loader(UserFavoritesLoader {}, can_bypass))
+            .data(loader(UserAnimeSubmissionsLoader {}, can_bypass))
             .data(loader(ThemesLoader {}, can_bypass))
             .data(loader(ThemeEntriesLoader {}, can_bypass))
             .data(loader(EntryVideosLoader {}, can_bypass))

@@ -91,7 +91,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                 table.id();
                 table.integer("type").nullable();
                 table.integer("sequence").nullable();
-                table.string("slug");
+                table.string("slug").nullable();
                 table.timestamp("created_at").use_current();
             })
             .await?;

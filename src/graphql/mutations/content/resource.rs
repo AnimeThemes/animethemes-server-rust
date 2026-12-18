@@ -3,7 +3,7 @@ use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::resource::{SaveResourceAction, SaveResourceInput};
-use crate::graphql::types::content::resource::ExternalResource;
+use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Resource as ResourceModel;
 use crate::policies::content::resource::ResourcePolicy;
@@ -18,7 +18,7 @@ impl ResourceMutation {
         ctx: &Context<'_>,
         id: Option<u64>,
         input: SaveResourceInput,
-    ) -> Result<ExternalResource> {
+    ) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
             .user()
@@ -26,33 +26,9 @@ impl ResourceMutation {
             .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let model = if let Some(id) = id {
-            Some(
-                ResourceModel::query()
-                    .find(id)
-                    .await?
-                    .ok_or(AppError::NotFound)
-                    .extend()?,
-            )
-        } else {
-            None
-        };
+        let id = SaveResourceAction::save(id, input, &user).await.extend()?;
 
-        if let Some(resource) = &model {
-            user.authorize(ResourcePolicy::update, &resource)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        } else {
-            user.authorize(ResourcePolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        }
-
-        let resource = SaveResourceAction::save(model, input, &user).await.extend()?;
-
-        Ok(resource.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_resource(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {

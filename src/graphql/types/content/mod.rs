@@ -21,3 +21,8 @@ pub mod theme_staff;
 pub mod themegroup;
 pub mod video;
 pub mod videoscript;
+
+#[derive(async_graphql::SimpleObject)]
+pub struct SavedContent {
+    pub id: u64,
+}

@@ -6,6 +6,7 @@ use crate::graphql::cursor::CursorSort;
 pub mod content;
 pub mod document;
 pub mod list;
+pub mod submission;
 pub mod user;
 
 pub trait GraphQLSort {

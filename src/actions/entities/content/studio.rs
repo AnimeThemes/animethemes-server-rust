@@ -3,8 +3,9 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
-use crate::models::content::Studio;
+use crate::models::content::{DraftStudio, Studio};
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveStudioInput")]
@@ -22,7 +23,41 @@ pub struct SaveStudioInput {
 pub struct SaveStudioAction;
 
 impl SaveStudioAction {
-    pub async fn save(studio: Option<Studio>, mut input: SaveStudioInput, _user: &User) -> Result<Studio, AppError> {
+    pub async fn save(id: Option<u64>, input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
+        if !user.is_moderator() {
+            return Self::save_submission(id, input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Studio::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(id: Option<u64>, input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
+        if id.is_some() {
+            return Err(AppError::ForbiddenWithMessage(
+                "Existing series and studios can only be associated with an anime submission.".into(),
+            ));
+        }
+
+        authorize_submission(user).await?;
+
+        let draft = DraftStudio::create()
+            .name(input.name.as_deref())
+            .slug(input.slug.as_deref())
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(
+        studio: Option<Studio>,
+        mut input: SaveStudioInput,
+        _user: &User,
+    ) -> Result<Studio, AppError> {
         input.id = studio.as_ref().map(|a| a.id);
 
         input.validate().await.map_err(AppError::from)?;
