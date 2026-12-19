@@ -17,10 +17,9 @@ pub struct SaveArtistInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub name: Option<ArtistNameInput>,
 
-    #[validate(required_without(id), min_length(1), max_length(255))]
+    #[validate(min_length(1), max_length(255))]
     pub slug: Option<String>,
 
     pub information: Sometimes<Option<String>>,
@@ -29,20 +28,21 @@ pub struct SaveArtistInput {
 #[derive(Default, InputObject, Validate, Deserialize)]
 #[graphql(name = "ArtistNameInput")]
 pub struct ArtistNameInput {
-    #[graphql(skip)]
-    pub id: Option<u64>,
-
-    #[validate(required_without(id), min_length(1), max_length(255))]
+    #[validate(min_length(1), max_length(255))]
     pub main: Option<String>,
 
-    #[validate(required_without(id), min_length(1), max_length(255))]
+    #[validate(min_length(1), max_length(255))]
     pub native: Option<String>,
 }
 
 pub struct SaveArtistAction;
 
 impl SaveArtistAction {
-    pub async fn save(id: Option<u64>, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;
         }
@@ -70,19 +70,7 @@ impl SaveArtistAction {
         Ok(draft.id)
     }
 
-    async fn save_published(
-        artist: Option<Artist>,
-        mut input: SaveArtistInput,
-        _user: &User,
-    ) -> Result<Artist, AppError> {
-        input.id = artist.as_ref().map(|a| a.id);
-
-        if let Some(name) = input.name.as_mut() {
-            name.id = input.id;
-        }
-
-        input.validate().await.map_err(AppError::from)?;
-
+    async fn save_published(artist: Option<Artist>, input: SaveArtistInput, _user: &User) -> Result<Artist, AppError> {
         let name = input.name.as_ref();
 
         let values = Artist::create()

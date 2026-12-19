@@ -8,7 +8,8 @@ use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    SongStaff, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    Artist, DraftArtist, DraftSong, Song, SongStaff, SubmissionAnimeComparison, SubmissionAnimeComparisonType,
+    SubmissionAnimeEdge,
 };
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
@@ -20,13 +21,22 @@ pub struct SaveSongStaffInput {
 
     pub submission_id: Option<u64>,
 
+    #[validate(exists(Song::id))]
     pub song_id: Option<u64>,
+
+    #[validate(exists(DraftSong::id))]
     pub song_submission_id: Option<u64>,
 
+    #[validate(exists(Artist::id))]
     pub artist_id: Option<u64>,
+
+    #[validate(exists(DraftArtist::id))]
     pub artist_submission_id: Option<u64>,
 
+    #[validate(exists(Artist::id))]
     pub member_id: Sometimes<Option<u64>>,
+
+    #[validate(exists(DraftArtist::id))]
     pub member_submission_id: Option<u64>,
 
     #[validate(min_length(1), max_length(192))]
@@ -47,7 +57,11 @@ pub struct SaveSongStaffInput {
 pub struct SaveSongStaffAction;
 
 impl SaveSongStaffAction {
-    pub async fn save(id: Option<u64>, input: SaveSongStaffInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveSongStaffInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
@@ -92,13 +106,9 @@ impl SaveSongStaffAction {
 
     async fn save_published(
         staff: Option<SongStaff>,
-        mut input: SaveSongStaffInput,
+        input: SaveSongStaffInput,
         _user: &User,
     ) -> Result<SongStaff, AppError> {
-        input.id = staff.as_ref().map(|a| a.id);
-
-        input.validate().await.map_err(AppError::from)?;
-
         let values = SongStaff::create()
             .when_some(input.song_id, |b, v| b.song_id(v))
             .when_some(input.artist_id, |b, v| b.artist_id(v))

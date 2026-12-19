@@ -16,27 +16,27 @@ pub struct SaveSeriesInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub title: Option<SeriesTitleInput>,
 
-    #[validate(required_without(id), min_length(1), max_length(192))]
+    #[validate(min_length(1), max_length(192))]
     pub slug: Option<String>,
 }
 
 #[derive(InputObject, Validate, Default, Deserialize)]
 #[graphql(name = "SeriesTitleInput")]
 pub struct SeriesTitleInput {
-    #[graphql(skip)]
-    pub id: Option<u64>,
-
-    #[validate(required_without(id), min_length(1), max_length(255))]
+    #[validate(min_length(1), max_length(255))]
     pub romaji: Option<String>,
 }
 
 pub struct SaveSeriesAction;
 
 impl SaveSeriesAction {
-    pub async fn save(id: Option<u64>, input: SaveSeriesInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveSeriesInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;
         }
@@ -62,19 +62,7 @@ impl SaveSeriesAction {
         Ok(draft.id)
     }
 
-    async fn save_published(
-        series: Option<Series>,
-        mut input: SaveSeriesInput,
-        _user: &User,
-    ) -> Result<Series, AppError> {
-        input.id = series.as_ref().map(|a| a.id);
-
-        if let Some(title) = input.title.as_mut() {
-            title.id = input.id;
-        }
-
-        input.validate().await.map_err(AppError::from)?;
-
+    async fn save_published(series: Option<Series>, input: SaveSeriesInput, _user: &User) -> Result<Series, AppError> {
         let title = input.title.as_ref();
 
         let values = Series::create()

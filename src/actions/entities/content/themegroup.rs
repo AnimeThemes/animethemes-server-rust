@@ -15,17 +15,21 @@ pub struct SaveThemeGroupInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id), min_length(1), max_length(192))]
+    #[validate(min_length(1), max_length(192))]
     pub name: Option<String>,
 
-    #[validate(required_without(id), min_length(1), max_length(15))]
+    #[validate(min_length(1), max_length(15))]
     pub slug: Option<String>,
 }
 
 pub struct SaveThemeGroupAction;
 
 impl SaveThemeGroupAction {
-    pub async fn save(id: Option<u64>, input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
@@ -51,13 +55,9 @@ impl SaveThemeGroupAction {
 
     async fn save_published(
         group: Option<ThemeGroup>,
-        mut input: SaveThemeGroupInput,
+        input: SaveThemeGroupInput,
         _user: &User,
     ) -> Result<ThemeGroup, AppError> {
-        input.id = group.as_ref().map(|a| a.id);
-
-        input.validate().await.map_err(AppError::from)?;
-
         let values = ThemeGroup::create()
             .when_some(input.name, |b, v| b.name(v))
             .when_some(input.slug, |b, v| b.slug(v));

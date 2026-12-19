@@ -46,10 +46,8 @@ pub struct SaveResourceInput {
 
     pub external_id: Sometimes<Option<i32>>,
 
-    #[validate(required_without(id))]
     pub link: Option<String>,
 
-    #[validate(required_without(id))]
     pub site: Option<ResourceSite>,
 
     #[validate(min_length(1), max_length(50))]
@@ -59,7 +57,11 @@ pub struct SaveResourceInput {
 pub struct SaveResourceAction;
 
 impl SaveResourceAction {
-    pub async fn save(id: Option<u64>, input: SaveResourceInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveResourceInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
@@ -147,13 +149,9 @@ impl SaveResourceAction {
 
     async fn save_published(
         resource: Option<Resource>,
-        mut input: SaveResourceInput,
+        input: SaveResourceInput,
         _user: &User,
     ) -> Result<Resource, AppError> {
-        input.id = resource.as_ref().map(|a| a.id);
-
-        input.validate().await.map_err(AppError::from)?;
-
         let values = Resource::create()
             .when_some(input.link, |b, v| b.link(v))
             .when_some(input.site, |b, v| b.site(v))

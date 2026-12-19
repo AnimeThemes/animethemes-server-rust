@@ -9,7 +9,8 @@ use crate::enums::content::ThemeType;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    DraftTheme, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Theme,
+    DraftSong, DraftTheme, DraftThemeGroup, Song, SubmissionAnimeComparison, SubmissionAnimeComparisonType,
+    SubmissionAnimeEdge, Theme, ThemeGroup,
 };
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
@@ -30,17 +31,27 @@ pub struct SaveThemeInput {
 
     pub slug: Option<String>,
 
+    #[validate(exists(ThemeGroup::id))]
     pub group_id: Sometimes<Option<u64>>,
+
+    #[validate(exists(DraftThemeGroup::id))]
     pub group_submission_id: Option<u64>,
 
+    #[validate(exists(Song::id))]
     pub song_id: Sometimes<Option<u64>>,
+
+    #[validate(exists(DraftSong::id))]
     pub song_submission_id: Option<u64>,
 }
 
 pub struct SaveThemeAction;
 
 impl SaveThemeAction {
-    pub async fn save(id: Option<u64>, input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;
         }
@@ -82,11 +93,7 @@ impl SaveThemeAction {
         Ok(draft.id)
     }
 
-    async fn save_published(theme: Option<Theme>, mut input: SaveThemeInput, _user: &User) -> Result<Theme, AppError> {
-        input.id = theme.as_ref().map(|a| a.id);
-
-        input.validate().await.map_err(AppError::from)?;
-
+    async fn save_published(theme: Option<Theme>, input: SaveThemeInput, _user: &User) -> Result<Theme, AppError> {
         let values = Theme::create()
             .when_some(input.anime_id, |b, v| b.anime_id(v))
             .when_some(input.r#type, |b, v| b.r#type(v))

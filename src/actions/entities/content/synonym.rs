@@ -48,7 +48,11 @@ pub struct SaveSynonymInput {
 pub struct SaveSynonymAction;
 
 impl SaveSynonymAction {
-    pub async fn save(id: Option<u64>, input: SaveSynonymInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveSynonymInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
@@ -111,13 +115,9 @@ impl SaveSynonymAction {
 
     async fn save_published(
         synonym: Option<Synonym>,
-        mut input: SaveSynonymInput,
+        input: SaveSynonymInput,
         _user: &User,
     ) -> Result<Synonym, AppError> {
-        input.id = synonym.as_ref().map(|a| a.id);
-
-        input.validate().await.map_err(AppError::from)?;
-
         let values = Synonym::create()
             .when_some(input.text, |b, v| b.text(v))
             .when_defined(input.language, |b, v| b.language(v));

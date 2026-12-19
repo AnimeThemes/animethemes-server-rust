@@ -25,7 +25,11 @@ pub struct SaveStudioInput {
 pub struct SaveStudioAction;
 
 impl SaveStudioAction {
-    pub async fn save(id: Option<u64>, input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;
         }
@@ -49,15 +53,7 @@ impl SaveStudioAction {
         Ok(draft.id)
     }
 
-    async fn save_published(
-        studio: Option<Studio>,
-        mut input: SaveStudioInput,
-        _user: &User,
-    ) -> Result<Studio, AppError> {
-        input.id = studio.as_ref().map(|a| a.id);
-
-        input.validate().await.map_err(AppError::from)?;
-
+    async fn save_published(studio: Option<Studio>, input: SaveStudioInput, _user: &User) -> Result<Studio, AppError> {
         let values = Studio::create()
             .when_some(input.name, |b, v| b.name(v))
             .when_some(input.slug, |b, v| b.slug(v));

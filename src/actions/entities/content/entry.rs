@@ -8,7 +8,7 @@ use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    DraftEntry, Entry, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    DraftEntry, DraftTheme, Entry, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Theme,
 };
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
@@ -20,8 +20,10 @@ pub struct SaveEntryInput {
 
     pub submission_id: Option<u64>,
 
+    #[validate(exists(Theme::id))]
     pub theme_id: Option<u64>,
 
+    #[validate(exists(DraftTheme::id))]
     pub theme_submission_id: Option<u64>,
 
     #[validate(min_length(1), max_length(100))]
@@ -41,7 +43,11 @@ pub struct SaveEntryInput {
 pub struct SaveEntryAction;
 
 impl SaveEntryAction {
-    pub async fn save(id: Option<u64>, input: SaveEntryInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveEntryInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
@@ -84,11 +90,7 @@ impl SaveEntryAction {
         Ok(draft.id)
     }
 
-    async fn save_published(entry: Option<Entry>, mut input: SaveEntryInput, _user: &User) -> Result<Entry, AppError> {
-        input.id = entry.as_ref().map(|a| a.id);
-
-        input.validate().await.map_err(AppError::from)?;
-
+    async fn save_published(entry: Option<Entry>, input: SaveEntryInput, _user: &User) -> Result<Entry, AppError> {
         let values = Entry::create()
             .when_some(input.theme_id, |b, v| b.theme_id(v))
             .when_some(input.spoiler, |b, v| b.spoiler(v))

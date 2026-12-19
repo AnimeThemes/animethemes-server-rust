@@ -7,7 +7,7 @@ use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::models::auth::User;
 use crate::models::content::{
-    AnimeSeries, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    AnimeSeries, DraftSeries, Series, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
@@ -21,14 +21,21 @@ pub struct SaveAnimeSeriesInput {
 
     pub anime_id: Option<u64>,
 
+    #[validate(exists(Series::id))]
     pub series_id: Option<u64>,
+
+    #[validate(exists(DraftSeries::id))]
     pub series_submission_id: Option<u64>,
 }
 
 pub struct SaveAnimeSeriesAction;
 
 impl SaveAnimeSeriesAction {
-    pub async fn save(id: Option<u64>, input: SaveAnimeSeriesInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveAnimeSeriesInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
+
+        input.validate().await.map_err(AppError::from)?;
+
         if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
@@ -63,13 +70,9 @@ impl SaveAnimeSeriesAction {
 
     async fn save_published(
         animeseries: Option<AnimeSeries>,
-        mut input: SaveAnimeSeriesInput,
+        input: SaveAnimeSeriesInput,
         _user: &User,
     ) -> Result<AnimeSeries, AppError> {
-        input.id = animeseries.as_ref().map(|a| a.id);
-
-        input.validate().await.map_err(AppError::from)?;
-
         let values = AnimeSeries::create()
             .when_some(input.anime_id, |b, v| b.anime_id(v))
             .when_some(input.series_id, |b, v| b.series_id(v));

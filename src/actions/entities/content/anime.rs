@@ -45,9 +45,6 @@ pub struct SaveAnimeInput {
 #[derive(InputObject, Validate, Default, Deserialize)]
 #[graphql(name = "AnimeTitleInput")]
 pub struct AnimeTitleInput {
-    #[graphql(skip)]
-    pub id: Option<u64>,
-
     #[validate(min_length(1), max_length(255))]
     pub romaji: Option<String>,
 
@@ -62,9 +59,11 @@ pub struct SaveAnimeAction;
 
 impl SaveAnimeAction {
     pub async fn save(id: Option<u64>, mut input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
-        if let Some(submission_id) = input.submission_id {
-            input.id = id;
+        input.id = id;
 
+        input.validate().await.map_err(AppError::from)?;
+
+        if let Some(submission_id) = input.submission_id {
             return Self::review_submission(submission_id, input, user).await;
         }
 
@@ -144,15 +143,7 @@ impl SaveAnimeAction {
         Ok(submission_id)
     }
 
-    async fn save_published(anime: Option<Anime>, mut input: SaveAnimeInput, _user: &User) -> Result<Anime, AppError> {
-        input.id = anime.as_ref().map(|a| a.id);
-
-        if let Some(title) = input.title.as_mut() {
-            title.id = input.id;
-        }
-
-        input.validate().await.map_err(AppError::from)?;
-
+    async fn save_published(anime: Option<Anime>, input: SaveAnimeInput, _user: &User) -> Result<Anime, AppError> {
         let title = input.title.as_ref();
 
         let values = Anime::create()
