@@ -1,12 +1,15 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 use serde::Deserialize;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::authorize_submission;
+use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{Artist, DraftArtist};
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveArtistInput")]
@@ -19,6 +22,8 @@ pub struct SaveArtistInput {
 
     #[validate(required_without(id), min_length(1), max_length(255))]
     pub slug: Option<String>,
+
+    pub information: Sometimes<Option<String>>,
 }
 
 #[derive(Default, InputObject, Validate, Deserialize)]
@@ -38,8 +43,8 @@ pub struct SaveArtistAction;
 
 impl SaveArtistAction {
     pub async fn save(id: Option<u64>, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
-        if !user.is_moderator() {
-            return Self::save_submission(id, input, user).await;
+        if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
         }
 
         let model = match id {
@@ -50,7 +55,7 @@ impl SaveArtistAction {
         Ok(Self::save_published(model, input, user).await?.id)
     }
 
-    async fn save_submission(_id: Option<u64>, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+    async fn save_submission(input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
         authorize_submission(user).await?;
 
         let name = input.name.as_ref();
@@ -59,6 +64,7 @@ impl SaveArtistAction {
             .name(name.and_then(|value| value.main.as_deref()))
             .name_native(name.and_then(|value| value.native.as_deref()))
             .slug(input.slug.as_deref())
+            .when_defined(input.information, |b, v| b.information(v))
             .await?;
 
         Ok(draft.id)
@@ -82,7 +88,8 @@ impl SaveArtistAction {
         let values = Artist::create()
             .when_some(name.and_then(|value| value.main.as_deref()), |b, v| b.name(v))
             .when_some(name.and_then(|value| value.native.as_deref()), |b, v| b.name_native(v))
-            .when_some(input.slug, |b, v| b.slug(v));
+            .when_some(input.slug, |b, v| b.slug(v))
+            .when_defined(input.information, |b, v| b.information(v));
 
         let artist = match artist {
             Some(artist) => Artist::update_or_create(Artist::id.eq(artist.id), values).await?,

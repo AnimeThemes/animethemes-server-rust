@@ -1,17 +1,16 @@
-use laravel::db::Condition;
+use laravel::auth::Authorizable;
 use laravel::feature;
 
-use crate::enums::SubmissionStatus;
-use crate::models::auth::{Roles, User};
+use crate::models::auth::User;
 use crate::models::content::{
-    SubmissionAnime, SubmissionAnimeComparison, SubmissionAnimeComparisonCreate, SubmissionAnimeComparisonType,
-    SubmissionAnimeEdge, SubmissionAnimeEdgeCreate,
+    SubmissionAnime, SubmissionAnimeComparisonCreate, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    SubmissionAnimeEdgeCreate,
 };
-use crate::policies::has_any_role;
+use crate::policies::user::submission::SubmissionAnimePolicy;
 use crate::{AppError, features};
 
 pub(crate) async fn authorize_submission(user: &User) -> Result<(), AppError> {
-    if user.is_moderator() {
+    if user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
         return Ok(());
     }
 
@@ -21,11 +20,7 @@ pub(crate) async fn authorize_submission(user: &User) -> Result<(), AppError> {
         ));
     }
 
-    if !has_any_role(&user.roles, &[Roles::Verified]) {
-        return Err(AppError::ForbiddenWithMessage(
-            "You must be verified to make a submission.".into(),
-        ));
-    }
+    user.authorize(SubmissionAnimePolicy::create, ()).await?;
 
     Ok(())
 }
@@ -33,43 +28,26 @@ pub(crate) async fn authorize_submission(user: &User) -> Result<(), AppError> {
 pub(crate) async fn submission(id: Option<u64>, user: &User) -> Result<SubmissionAnime, AppError> {
     let id = id.ok_or_else(|| AppError::ForbiddenWithMessage("submission_id is required".into()))?;
 
-    let submission = SubmissionAnime::find_or_fail(id).await?;
+    let submission = SubmissionAnime::query()
+        .filter(SubmissionAnime::id.eq(id))
+        .lock_for_update()
+        .first_or_fail()
+        .await?;
 
-    if !user.is_moderator() {
-        authorize_submission(user).await?;
-
-        if submission.user_id != Some(user.id) || submission.status != SubmissionStatus::Pending {
-            return Err(AppError::Forbidden);
+    if user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        user.authorize(SubmissionAnimePolicy::update, &submission).await?;
+    } else {
+        if !feature::active(features::allow_submissions).await? {
+            return Err(AppError::ForbiddenWithMessage(
+                "Submissions are currently closed.".into(),
+            ));
         }
+
+        user.authorize(SubmissionAnimePolicy::append_change, &submission)
+            .await?;
     }
 
     Ok(submission)
-}
-
-pub(crate) fn check_anime(submission: &SubmissionAnime, anime_id: Option<u64>) -> Result<(), AppError> {
-    if anime_id.is_some() && anime_id != submission.anime_id {
-        return Err(AppError::Forbidden);
-    }
-
-    Ok(())
-}
-
-pub(crate) async fn check_linked_draft(
-    submission: &SubmissionAnime,
-    r#type: SubmissionAnimeComparisonType,
-    condition: Condition,
-) -> Result<(), AppError> {
-    if !SubmissionAnimeComparison::query()
-        .filter(SubmissionAnimeComparison::submission_anime_id.eq(submission.id))
-        .filter(SubmissionAnimeComparison::r#type.eq(r#type))
-        .has_where(SubmissionAnimeComparison::edge, condition)
-        .exists()
-        .await?
-    {
-        return Err(AppError::NotFound);
-    }
-
-    Ok(())
 }
 
 pub(crate) async fn comparison(

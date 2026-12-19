@@ -3,7 +3,7 @@ use laravel::db::{self, Builder, Direction};
 
 use crate::graphql::cursor::{CursorSort, CursorSortKey};
 use crate::graphql::enums::sort::GraphQLSort;
-use crate::models::content::{SubmissionAnime};
+use crate::models::content::SubmissionAnime;
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]
 pub enum AnimeSubmissionSort {

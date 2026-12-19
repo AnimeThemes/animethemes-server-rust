@@ -5,9 +5,8 @@ use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory,
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
-use crate::models::auth::{Role, Roles, Sanction, UserRolePivot, UserSanctionPivot};
+use crate::models::auth::{Role, Sanction, UserRolePivot, UserSanctionPivot};
 use crate::models::list::Playlist;
-use crate::policies::has_any_role;
 
 #[model(table = "users")]
 #[derive(Authenticatable, MustVerifyEmail)]
@@ -45,10 +44,6 @@ impl User {
         let hash = Sha256::digest(email.as_bytes());
 
         format!("https://gravatar.com/avatar/{}?s=256&d=identicon", hex::encode(hash))
-    }
-
-    pub fn is_moderator(&self) -> bool {
-        has_any_role(&self.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator])
     }
 }
 

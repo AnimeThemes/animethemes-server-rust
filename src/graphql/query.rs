@@ -3,6 +3,7 @@ use laravel::auth::Auth;
 
 use crate::graphql::queries::admin::announcement::AnnouncementQuery;
 use crate::graphql::queries::admin::featuredtheme::FeaturedThemeQuery;
+use crate::graphql::queries::auth::user::UserQuery;
 use crate::graphql::queries::content::anime::AnimeQuery;
 use crate::graphql::queries::content::animeyear::AnimeYearQuery;
 use crate::graphql::queries::content::artist::ArtistQuery;
@@ -26,6 +27,7 @@ pub struct Query(
     SearchQuery,
     AnnouncementQuery,
     FeaturedThemeQuery,
+    UserQuery,
     PageQuery,
     PlaylistQuery,
     AnimeQuery,

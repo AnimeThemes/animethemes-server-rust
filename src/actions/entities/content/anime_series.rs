@@ -1,13 +1,15 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{check_anime, comparison, submission};
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::models::auth::User;
 use crate::models::content::{
     AnimeSeries, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveAnimeSeriesInput")]
@@ -27,7 +29,7 @@ pub struct SaveAnimeSeriesAction;
 
 impl SaveAnimeSeriesAction {
     pub async fn save(id: Option<u64>, input: SaveAnimeSeriesInput, user: &User) -> Result<u64, AppError> {
-        if input.submission_id.is_some() || !user.is_moderator() {
+        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -44,33 +46,12 @@ impl SaveAnimeSeriesAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        check_anime(&submission, input.anime_id)?;
-
-        let current = match id {
-            Some(id) => Some(AnimeSeries::find_or_fail(id).await?),
-            None => None,
-        };
-
-        if let Some(current) = &current {
-            check_anime(&submission, Some(current.anime_id))?;
-        }
-
-        let target_id = if input.series_submission_id.is_some() {
-            None
-        } else {
-            input.series_id.or_else(|| current.as_ref().map(|row| row.series_id))
-        };
-
-        if target_id.is_none() && input.series_submission_id.is_none() {
-            return Err(AppError::ForbiddenWithMessage("A series is required.".into()));
-        }
-
         let edge = comparison(
             &submission,
             SubmissionAnimeComparisonType::AnimeSeries,
             SubmissionAnimeComparison::create().anime_series_id(id),
             SubmissionAnimeEdge::create()
-                .series_id(target_id)
+                .series_id(input.series_id)
                 .series_submission_id(input.series_submission_id),
         )
         .await?;

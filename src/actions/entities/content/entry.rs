@@ -1,14 +1,16 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{check_anime, check_linked_draft, comparison, submission};
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    DraftEntry, Entry, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Theme,
+    DraftEntry, Entry, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveEntryInput")]
@@ -40,7 +42,7 @@ pub struct SaveEntryAction;
 
 impl SaveEntryAction {
     pub async fn save(id: Option<u64>, input: SaveEntryInput, user: &User) -> Result<u64, AppError> {
-        if input.submission_id.is_some() || !user.is_moderator() {
+        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -57,36 +59,6 @@ impl SaveEntryAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let current = match id {
-            Some(id) => Some(Entry::find_or_fail(id).await?),
-            None => None,
-        };
-
-        let theme_id = input.theme_id.or_else(|| current.as_ref().map(|entry| entry.theme_id));
-
-        if let Some(id) = theme_id {
-            check_anime(&submission, Some(Theme::find_or_fail(id).await?.anime_id))?;
-        }
-
-        if let Some(entry) = &current {
-            check_anime(&submission, Some(Theme::find_or_fail(entry.theme_id).await?.anime_id))?;
-        }
-
-        if let Some(id) = input.theme_submission_id {
-            check_linked_draft(
-                &submission,
-                SubmissionAnimeComparisonType::Theme,
-                SubmissionAnimeEdge::theme_submission_id.eq(Some(id)),
-            )
-            .await?;
-        }
-
-        if theme_id.is_none() && input.theme_submission_id.is_none() {
-            return Err(AppError::ForbiddenWithMessage(
-                "A theme is required for an entry submission.".into(),
-            ));
-        }
-
         let draft = DraftEntry::create()
             .version(input.version)
             .nsfw(input.nsfw)
@@ -98,7 +70,9 @@ impl SaveEntryAction {
         comparison(
             &submission,
             SubmissionAnimeComparisonType::Entry,
-            SubmissionAnimeComparison::create().theme_id(theme_id).entry_id(id),
+            SubmissionAnimeComparison::create()
+                .theme_id(input.theme_id)
+                .entry_id(id),
             SubmissionAnimeEdge::create()
                 .theme_submission_id(input.theme_submission_id)
                 .entry_submission_id(Some(draft.id)),

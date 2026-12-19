@@ -1,4 +1,5 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
@@ -9,6 +10,7 @@ use crate::models::auth::User;
 use crate::models::content::{
     SongStaff, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveSongStaffInput")]
@@ -46,7 +48,7 @@ pub struct SaveSongStaffAction;
 
 impl SaveSongStaffAction {
     pub async fn save(id: Option<u64>, input: SaveSongStaffInput, user: &User) -> Result<u64, AppError> {
-        if input.submission_id.is_some() || !user.is_moderator() {
+        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -63,28 +65,14 @@ impl SaveSongStaffAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let current = match id {
-            Some(id) => Some(SongStaff::find_or_fail(id).await?),
-            None => None,
-        };
-
-        let song_id = input.song_id.or_else(|| current.as_ref().map(|row| row.song_id));
-        let artist_id = input.artist_id.or_else(|| current.as_ref().map(|row| row.artist_id));
-
-        if (song_id.is_none() && input.song_submission_id.is_none())
-            || (artist_id.is_none() && input.artist_submission_id.is_none())
-        {
-            return Err(AppError::ForbiddenWithMessage("A song and artist are required.".into()));
-        }
-
         let edge = comparison(
             &submission,
             SubmissionAnimeComparisonType::SongStaff,
             SubmissionAnimeComparison::create().song_staff_id(id),
             SubmissionAnimeEdge::create()
-                .song_id(song_id)
+                .song_id(input.song_id)
                 .song_submission_id(input.song_submission_id)
-                .artist_id(artist_id)
+                .artist_id(input.artist_id)
                 .artist_submission_id(input.artist_submission_id)
                 .member_submission_id(input.member_submission_id)
                 .role(input.role)

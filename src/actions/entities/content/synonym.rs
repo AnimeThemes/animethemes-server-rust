@@ -1,16 +1,18 @@
 use async_graphql::{InputObject, OneofObject};
+use laravel::auth::Authorizable;
 use laravel::validation::__private::{Decoded, Project, ProjectContext, project_json};
 use laravel::validation::{InputValue, Validate};
 use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{check_anime, comparison, submission};
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
     Anime, Artist, DraftSynonym, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Synonym,
 };
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(OneofObject, Copy, Clone, Serialize, Deserialize)]
 pub enum SynonymableType {
@@ -47,7 +49,7 @@ pub struct SaveSynonymAction;
 
 impl SaveSynonymAction {
     pub async fn save(id: Option<u64>, input: SaveSynonymInput, user: &User) -> Result<u64, AppError> {
-        if input.submission_id.is_some() || !user.is_moderator() {
+        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -77,26 +79,14 @@ impl SaveSynonymAction {
             }
         });
 
-        if let Some(SynonymableType::Anime(id)) = owner {
-            check_anime(&submission, Some(id))?;
-        }
-
         let edge = match input.entity.or(owner) {
-            Some(SynonymableType::Anime(id)) => {
-                check_anime(&submission, Some(id))?;
-                SubmissionAnimeEdge::create()
-            }
+            Some(SynonymableType::Anime(_id)) => SubmissionAnimeEdge::create(),
             Some(SynonymableType::Artist(id)) => SubmissionAnimeEdge::create().artist_id(Some(id)),
             None => SubmissionAnimeEdge::create(),
         };
 
         let edge = match input.submission_entity {
-            Some(SynonymableType::Anime(id)) => {
-                if id != submission.id && Some(id) != submission.anime_submission_id {
-                    return Err(AppError::NotFound);
-                }
-                edge
-            }
+            Some(SynonymableType::Anime(_id)) => edge,
             Some(SynonymableType::Artist(id)) => edge.artist_submission_id(Some(id)),
             None => edge,
         };

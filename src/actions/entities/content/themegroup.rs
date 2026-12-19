@@ -1,4 +1,5 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
@@ -6,6 +7,7 @@ use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftThemeGroup, ThemeGroup};
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveThemeGroupInput")]
@@ -24,7 +26,7 @@ pub struct SaveThemeGroupAction;
 
 impl SaveThemeGroupAction {
     pub async fn save(id: Option<u64>, input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
-        if !user.is_moderator() {
+        if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 

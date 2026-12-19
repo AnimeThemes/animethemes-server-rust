@@ -1,18 +1,20 @@
 use async_graphql::{InputObject, OneofObject};
+use laravel::auth::Authorizable;
 use laravel::validation::__private::{Decoded, Project, ProjectContext, project_json};
 use laravel::validation::{InputValue, Validate};
 use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{check_anime, check_linked_draft, comparison, submission};
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::enums::content::ResourceSite;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
     Anime, Artist, DraftResource, Entry, Resource, Song, Studio, SubmissionAnimeComparison,
-    SubmissionAnimeComparisonType, SubmissionAnimeEdge, Theme,
+    SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(OneofObject, Copy, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,7 +60,7 @@ pub struct SaveResourceAction;
 
 impl SaveResourceAction {
     pub async fn save(id: Option<u64>, input: SaveResourceInput, user: &User) -> Result<u64, AppError> {
-        if input.submission_id.is_some() || !user.is_moderator() {
+        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -96,15 +98,6 @@ impl SaveResourceAction {
             }
         });
 
-        if let Some(ResourceableType::Anime(id)) = owner {
-            check_anime(&submission, Some(id))?;
-        }
-
-        if let Some(ResourceableType::Entry(id)) = owner {
-            let entry = Entry::find_or_fail(id).await?;
-            check_anime(&submission, Some(Theme::find_or_fail(entry.theme_id).await?.anime_id))?;
-        }
-
         let entity = input.entity.or(owner);
 
         let entry_id = match entity {
@@ -115,37 +108,18 @@ impl SaveResourceAction {
         let mut edge = SubmissionAnimeEdge::create();
 
         edge = match entity {
-            Some(ResourceableType::Anime(id)) => {
-                check_anime(&submission, Some(id))?;
-                edge
-            }
+            Some(ResourceableType::Anime(_id)) => edge,
             Some(ResourceableType::Artist(id)) => edge.artist_id(Some(id)),
-            Some(ResourceableType::Entry(id)) => {
-                let entry = Entry::find_or_fail(id).await?;
-                check_anime(&submission, Some(Theme::find_or_fail(entry.theme_id).await?.anime_id))?;
-                edge
-            }
+            Some(ResourceableType::Entry(_id)) => edge,
             Some(ResourceableType::Song(id)) => edge.song_id(Some(id)),
             Some(ResourceableType::Studio(id)) => edge.studio_id(Some(id)),
             None => edge,
         };
+
         edge = match input.submission_entity {
-            Some(ResourceableType::Anime(id)) => {
-                if id != submission.id && Some(id) != submission.anime_submission_id {
-                    return Err(AppError::NotFound);
-                }
-                edge
-            }
+            Some(ResourceableType::Anime(_id)) => edge,
             Some(ResourceableType::Artist(id)) => edge.artist_submission_id(Some(id)),
-            Some(ResourceableType::Entry(id)) => {
-                check_linked_draft(
-                    &submission,
-                    SubmissionAnimeComparisonType::Entry,
-                    SubmissionAnimeEdge::entry_submission_id.eq(Some(id)),
-                )
-                .await?;
-                edge.entry_submission_id(Some(id))
-            }
+            Some(ResourceableType::Entry(id)) => edge.entry_submission_id(Some(id)),
             Some(ResourceableType::Song(id)) => edge.song_submission_id(Some(id)),
             Some(ResourceableType::Studio(id)) => edge.studio_submission_id(Some(id)),
             None => edge,

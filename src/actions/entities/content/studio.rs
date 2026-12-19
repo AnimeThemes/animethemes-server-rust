@@ -1,4 +1,5 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
@@ -6,6 +7,7 @@ use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftStudio, Studio};
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveStudioInput")]
@@ -24,8 +26,8 @@ pub struct SaveStudioAction;
 
 impl SaveStudioAction {
     pub async fn save(id: Option<u64>, input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
-        if !user.is_moderator() {
-            return Self::save_submission(id, input, user).await;
+        if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
         }
 
         let model = match id {
@@ -36,13 +38,7 @@ impl SaveStudioAction {
         Ok(Self::save_published(model, input, user).await?.id)
     }
 
-    async fn save_submission(id: Option<u64>, input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
-        if id.is_some() {
-            return Err(AppError::ForbiddenWithMessage(
-                "Existing series and studios can only be associated with an anime submission.".into(),
-            ));
-        }
-
+    async fn save_submission(input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
         authorize_submission(user).await?;
 
         let draft = DraftStudio::create()

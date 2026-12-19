@@ -1,15 +1,17 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{check_anime, comparison, submission};
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::enums::content::ThemeType;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
     DraftTheme, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Theme,
 };
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveThemeInput")]
@@ -39,8 +41,8 @@ pub struct SaveThemeAction;
 
 impl SaveThemeAction {
     pub async fn save(id: Option<u64>, input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
-        if input.submission_id.is_some() || !user.is_moderator() {
-            return Self::save_submission(id, input, user).await;
+        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
         }
 
         let model = match id {
@@ -51,17 +53,10 @@ impl SaveThemeAction {
         Ok(Self::save_published(model, input, user).await?.id)
     }
 
-    async fn save_submission(id: Option<u64>, input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
+    async fn save_submission(input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
         let tx = laravel::db::begin().await?;
 
         let submission = submission(input.submission_id, user).await?;
-
-        check_anime(&submission, input.anime_id)?;
-
-        if let Some(id) = id {
-            let theme = Theme::find_or_fail(id).await?;
-            check_anime(&submission, Some(theme.anime_id))?;
-        }
 
         let draft = DraftTheme::create()
             .slug(input.slug)
@@ -72,7 +67,7 @@ impl SaveThemeAction {
         comparison(
             &submission,
             SubmissionAnimeComparisonType::Theme,
-            SubmissionAnimeComparison::create().theme_id(id),
+            SubmissionAnimeComparison::create().theme_id(input.id),
             SubmissionAnimeEdge::create()
                 .theme_submission_id(Some(draft.id))
                 .song_submission_id(input.song_submission_id)

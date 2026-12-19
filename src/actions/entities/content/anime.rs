@@ -1,15 +1,17 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
+use laravel::feature;
 use laravel::validation::{Sometimes as LaravelSometimes, Validate};
 use serde::Deserialize;
 
-use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{authorize_submission, check_anime, submission};
 use crate::enums::SubmissionStatus;
 use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{Anime, DraftAnime, SubmissionAnime};
+use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::{AppError, features};
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveAnimeInput")]
@@ -36,7 +38,7 @@ pub struct SaveAnimeInput {
     pub submission_sources: Option<String>,
     pub submission_id: Option<u64>,
     pub moderator_notes: Sometimes<Option<String>>,
-    pub moderator_id: Option<u64>,
+    pub moderator_id: Sometimes<Option<u64>>,
     pub status: Option<SubmissionStatus>,
 }
 
@@ -61,10 +63,14 @@ pub struct SaveAnimeAction;
 impl SaveAnimeAction {
     pub async fn save(id: Option<u64>, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
         if let Some(submission_id) = input.submission_id {
-            return Self::review_submission(submission_id, id, input, user).await;
+            return Self::review_submission(submission_id, input, user).await;
         }
 
-        if !user.is_moderator() {
+        if user
+            .authorize(SubmissionAnimePolicy::create_direct_entities, ())
+            .await
+            .is_err()
+        {
             return Self::create_submission(id, input, user).await;
         }
 
@@ -77,14 +83,13 @@ impl SaveAnimeAction {
     }
 
     async fn create_submission(id: Option<u64>, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
-        authorize_submission(user).await?;
-
-        if input.status.is_some()
-            || input.moderator_id.is_some()
-            || !matches!(input.moderator_notes.0, LaravelSometimes::Missing)
-        {
-            return Err(AppError::Forbidden);
+        if !feature::active(features::allow_submissions).await? {
+            return Err(AppError::ForbiddenWithMessage(
+                "Submissions are currently closed.".into(),
+            ));
         }
+
+        user.authorize(SubmissionAnimePolicy::create, ()).await?;
 
         let tx = laravel::db::begin().await?;
         let title = input.title.unwrap_or_default();
@@ -113,26 +118,25 @@ impl SaveAnimeAction {
         Ok(submission.id)
     }
 
-    async fn review_submission(
-        submission_id: u64,
-        anime_id: Option<u64>,
-        input: SaveAnimeInput,
-        user: &User,
-    ) -> Result<u64, AppError> {
-        if !user.is_moderator() {
-            return Err(AppError::Forbidden);
-        }
+    async fn review_submission(submission_id: u64, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
+        let mut submission = SubmissionAnime::query()
+            .filter(SubmissionAnime::id.eq(submission_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
 
-        let mut submission = submission(Some(submission_id), user).await?;
+        user.authorize(SubmissionAnimePolicy::update, &submission).await?;
 
-        check_anime(&submission, anime_id)?;
+        let tx = laravel::db::begin().await?;
 
         submission
             .update()
-            .moderator_id(Some(input.moderator_id.unwrap_or(user.id)))
             .when_some(input.status, |b, v| b.status(v))
+            .when_defined(input.moderator_id, |b, v| b.moderator_id(v))
             .when_defined(input.moderator_notes, |b, v| b.moderator_notes(v))
             .await?;
+
+        tx.commit().await?;
 
         Ok(submission_id)
     }
