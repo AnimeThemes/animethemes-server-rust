@@ -17,6 +17,7 @@ use crate::policies::user::submission::SubmissionAnimePolicy;
 #[derive(InputObject, Default)]
 pub struct AnimeSubmissionFilterInput {
     status: Option<SubmissionStatus>,
+    anime_id: Option<u64>,
 }
 
 #[derive(Default)]
@@ -88,7 +89,9 @@ impl AnimeSubmissionQuery {
 
         let filter = filter.unwrap_or_default();
 
-        let query = SubmissionAnime::query().filter(filter.status.map(|v| SubmissionAnime::status.eq(v)));
+        let query = SubmissionAnime::query()
+            .filter(filter.status.map(|v| SubmissionAnime::status.eq(v)))
+            .filter(filter.anime_id.map(|v| SubmissionAnime::anime_id.eq(v)));
 
         let mut cursor_sorts = sort
             .as_deref()
