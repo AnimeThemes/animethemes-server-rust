@@ -61,8 +61,10 @@ pub struct AnimeTitleInput {
 pub struct SaveAnimeAction;
 
 impl SaveAnimeAction {
-    pub async fn save(id: Option<u64>, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
+    pub async fn save(id: Option<u64>, mut input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
         if let Some(submission_id) = input.submission_id {
+            input.id = id;
+
             return Self::review_submission(submission_id, input, user).await;
         }
 
@@ -132,6 +134,7 @@ impl SaveAnimeAction {
         submission
             .update()
             .when_some(input.status, |b, v| b.status(v))
+            .when_some(input.id, |b, v| b.anime_id(v))
             .when_defined(input.moderator_id, |b, v| b.moderator_id(v))
             .when_defined(input.moderator_notes, |b, v| b.moderator_notes(v))
             .await?;
