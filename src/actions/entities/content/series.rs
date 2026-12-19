@@ -8,6 +8,7 @@ use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftSeries, Series};
+use crate::policies::content::series::SeriesPolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -62,7 +63,9 @@ impl SaveSeriesAction {
         Ok(draft.id)
     }
 
-    async fn save_published(series: Option<Series>, input: SaveSeriesInput, _user: &User) -> Result<Series, AppError> {
+    async fn save_published(series: Option<Series>, input: SaveSeriesInput, user: &User) -> Result<Series, AppError> {
+        user.authorize(SeriesPolicy::create, ()).await?;
+
         let title = input.title.as_ref();
 
         let values = Series::create()

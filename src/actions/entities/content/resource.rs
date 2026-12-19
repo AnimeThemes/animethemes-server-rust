@@ -14,6 +14,7 @@ use crate::models::content::{
     Anime, Artist, DraftResource, Entry, Resource, Song, Studio, SubmissionAnimeComparison,
     SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
+use crate::policies::content::resource::ResourcePolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(OneofObject, Copy, Clone, Serialize, Deserialize)]
@@ -150,8 +151,10 @@ impl SaveResourceAction {
     async fn save_published(
         resource: Option<Resource>,
         input: SaveResourceInput,
-        _user: &User,
+        user: &User,
     ) -> Result<Resource, AppError> {
+        user.authorize(ResourcePolicy::create, ()).await?;
+
         let values = Resource::create()
             .when_some(input.link, |b, v| b.link(v))
             .when_some(input.site, |b, v| b.site(v))

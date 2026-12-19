@@ -12,6 +12,7 @@ use crate::models::auth::User;
 use crate::models::content::{
     Anime, Artist, DraftSynonym, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Synonym,
 };
+use crate::policies::content::synonym::SynonymPolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(OneofObject, Copy, Clone, Serialize, Deserialize)]
@@ -116,8 +117,10 @@ impl SaveSynonymAction {
     async fn save_published(
         synonym: Option<Synonym>,
         input: SaveSynonymInput,
-        _user: &User,
+        user: &User,
     ) -> Result<Synonym, AppError> {
+        user.authorize(SynonymPolicy::create, ()).await?;
+
         let values = Synonym::create()
             .when_some(input.text, |b, v| b.text(v))
             .when_defined(input.language, |b, v| b.language(v));

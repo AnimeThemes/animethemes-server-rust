@@ -11,6 +11,7 @@ use crate::models::content::{
     Artist, DraftArtist, DraftSong, Song, SongStaff, SubmissionAnimeComparison, SubmissionAnimeComparisonType,
     SubmissionAnimeEdge,
 };
+use crate::policies::content::songstaff::SongStaffPolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -107,8 +108,10 @@ impl SaveSongStaffAction {
     async fn save_published(
         staff: Option<SongStaff>,
         input: SaveSongStaffInput,
-        _user: &User,
+        user: &User,
     ) -> Result<SongStaff, AppError> {
+        user.authorize(SongStaffPolicy::create, ()).await?;
+
         let values = SongStaff::create()
             .when_some(input.song_id, |b, v| b.song_id(v))
             .when_some(input.artist_id, |b, v| b.artist_id(v))

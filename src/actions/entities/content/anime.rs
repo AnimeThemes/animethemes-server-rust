@@ -10,6 +10,7 @@ use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{Anime, DraftAnime, SubmissionAnime};
+use crate::policies::content::anime::AnimePolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 use crate::{AppError, features};
 
@@ -147,7 +148,9 @@ impl SaveAnimeAction {
         Ok(submission_id)
     }
 
-    async fn save_published(anime: Option<Anime>, input: SaveAnimeInput, _user: &User) -> Result<Anime, AppError> {
+    async fn save_published(anime: Option<Anime>, input: SaveAnimeInput, user: &User) -> Result<Anime, AppError> {
+        user.authorize(AnimePolicy::create, ()).await?;
+
         let title = input.title.as_ref();
 
         let values = Anime::create()

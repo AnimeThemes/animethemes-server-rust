@@ -7,6 +7,7 @@ use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftStudio, Studio};
+use crate::policies::content::studio::StudioPolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -53,7 +54,9 @@ impl SaveStudioAction {
         Ok(draft.id)
     }
 
-    async fn save_published(studio: Option<Studio>, input: SaveStudioInput, _user: &User) -> Result<Studio, AppError> {
+    async fn save_published(studio: Option<Studio>, input: SaveStudioInput, user: &User) -> Result<Studio, AppError> {
+        user.authorize(StudioPolicy::create, ()).await?;
+
         let values = Studio::create()
             .when_some(input.name, |b, v| b.name(v))
             .when_some(input.slug, |b, v| b.slug(v));

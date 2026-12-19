@@ -12,6 +12,7 @@ use crate::models::content::{
     DraftSong, DraftTheme, DraftThemeGroup, Song, SubmissionAnimeComparison, SubmissionAnimeComparisonType,
     SubmissionAnimeEdge, Theme, ThemeGroup,
 };
+use crate::policies::content::theme::ThemePolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -93,7 +94,9 @@ impl SaveThemeAction {
         Ok(draft.id)
     }
 
-    async fn save_published(theme: Option<Theme>, input: SaveThemeInput, _user: &User) -> Result<Theme, AppError> {
+    async fn save_published(theme: Option<Theme>, input: SaveThemeInput, user: &User) -> Result<Theme, AppError> {
+        user.authorize(ThemePolicy::create, ()).await?;
+
         let values = Theme::create()
             .when_some(input.anime_id, |b, v| b.anime_id(v))
             .when_some(input.r#type, |b, v| b.r#type(v))

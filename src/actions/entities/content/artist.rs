@@ -9,6 +9,7 @@ use crate::actions::entities::content::submissions::authorize_submission;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{Artist, DraftArtist};
+use crate::policies::content::artist::ArtistPolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -70,7 +71,9 @@ impl SaveArtistAction {
         Ok(draft.id)
     }
 
-    async fn save_published(artist: Option<Artist>, input: SaveArtistInput, _user: &User) -> Result<Artist, AppError> {
+    async fn save_published(artist: Option<Artist>, input: SaveArtistInput, user: &User) -> Result<Artist, AppError> {
+        user.authorize(ArtistPolicy::create, ()).await?;
+
         let name = input.name.as_ref();
 
         let values = Artist::create()

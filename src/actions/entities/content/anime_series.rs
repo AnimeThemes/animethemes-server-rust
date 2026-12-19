@@ -9,6 +9,7 @@ use crate::models::auth::User;
 use crate::models::content::{
     AnimeSeries, DraftSeries, Series, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
+use crate::policies::content::anime::AnimePolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -71,8 +72,10 @@ impl SaveAnimeSeriesAction {
     async fn save_published(
         animeseries: Option<AnimeSeries>,
         input: SaveAnimeSeriesInput,
-        _user: &User,
+        user: &User,
     ) -> Result<AnimeSeries, AppError> {
+        user.authorize(AnimePolicy::attach_series, ()).await?;
+
         let values = AnimeSeries::create()
             .when_some(input.anime_id, |b, v| b.anime_id(v))
             .when_some(input.series_id, |b, v| b.series_id(v));

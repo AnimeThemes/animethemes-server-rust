@@ -10,6 +10,7 @@ use crate::models::auth::User;
 use crate::models::content::{
     DraftEntry, DraftTheme, Entry, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Theme,
 };
+use crate::policies::content::entry::EntryPolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -90,7 +91,9 @@ impl SaveEntryAction {
         Ok(draft.id)
     }
 
-    async fn save_published(entry: Option<Entry>, input: SaveEntryInput, _user: &User) -> Result<Entry, AppError> {
+    async fn save_published(entry: Option<Entry>, input: SaveEntryInput, user: &User) -> Result<Entry, AppError> {
+        user.authorize(EntryPolicy::create, ()).await?;
+
         let values = Entry::create()
             .when_some(input.theme_id, |b, v| b.theme_id(v))
             .when_some(input.spoiler, |b, v| b.spoiler(v))

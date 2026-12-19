@@ -9,6 +9,7 @@ use crate::models::auth::User;
 use crate::models::content::{
     AnimeStudio, DraftStudio, Studio, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
+use crate::policies::content::anime::AnimePolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -71,8 +72,10 @@ impl SaveAnimeStudioAction {
     async fn save_published(
         animestudio: Option<AnimeStudio>,
         input: SaveAnimeStudioInput,
-        _user: &User,
+        user: &User,
     ) -> Result<AnimeStudio, AppError> {
+        user.authorize(AnimePolicy::attach_studio, ()).await?;
+
         let values = AnimeStudio::create()
             .when_some(input.anime_id, |b, v| b.anime_id(v))
             .when_some(input.studio_id, |b, v| b.studio_id(v));

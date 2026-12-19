@@ -8,6 +8,7 @@ use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftSong, Song};
+use crate::policies::content::song::SongPolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -62,7 +63,9 @@ impl SaveSongAction {
         Ok(draft.id)
     }
 
-    async fn save_published(song: Option<Song>, input: SaveSongInput, _user: &User) -> Result<Song, AppError> {
+    async fn save_published(song: Option<Song>, input: SaveSongInput, user: &User) -> Result<Song, AppError> {
+        user.authorize(SongPolicy::create, ()).await?;
+
         let title = input.title.as_ref();
 
         let values = Song::create()

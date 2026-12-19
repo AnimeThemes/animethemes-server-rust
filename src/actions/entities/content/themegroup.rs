@@ -7,6 +7,7 @@ use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftThemeGroup, ThemeGroup};
+use crate::policies::content::themegroup::ThemeGroupPolicy;
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Validate)]
@@ -56,8 +57,10 @@ impl SaveThemeGroupAction {
     async fn save_published(
         group: Option<ThemeGroup>,
         input: SaveThemeGroupInput,
-        _user: &User,
+        user: &User,
     ) -> Result<ThemeGroup, AppError> {
+        user.authorize(ThemeGroupPolicy::create, ()).await?;
+
         let values = ThemeGroup::create()
             .when_some(input.name, |b, v| b.name(v))
             .when_some(input.slug, |b, v| b.slug(v));
