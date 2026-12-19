@@ -40,6 +40,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 
                 table.timestamp("created_at").use_current();
                 table.timestamp("updated_at").use_current();
+                table.timestamp("finished_at").nullable();
 
                 table.index("user_id");
                 table.index(["user_id", "anime_id"]);

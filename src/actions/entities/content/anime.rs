@@ -136,6 +136,10 @@ impl SaveAnimeAction {
             .when_some(input.id, |b, v| b.anime_id(v))
             .when_defined(input.moderator_id, |b, v| b.moderator_id(v))
             .when_defined(input.moderator_notes, |b, v| b.moderator_notes(v))
+            .when_some(
+                input.status.filter(|status| *status != SubmissionStatus::Pending),
+                |b, _| b.finished_at(Some(laravel::now())),
+            )
             .await?;
 
         tx.commit().await?;

@@ -1,4 +1,5 @@
 use async_graphql::{ComplexObject, Context, Object, Result, SimpleObject};
+use laravel::time::Timestamp;
 
 use crate::enums::SubmissionStatus;
 use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
@@ -33,6 +34,7 @@ use crate::graphql::types::content::studio::{DraftStudio, Studio};
 use crate::graphql::types::content::synonym::{DraftSynonym, Synonym};
 use crate::graphql::types::content::theme::{DraftTheme, Theme};
 use crate::graphql::types::content::themegroup::{DraftThemeGroup, ThemeGroup};
+use crate::graphql::utils::{format_datetime, format_option_datetime};
 use crate::models::content::{
     SubmissionAnime, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
 };
@@ -60,10 +62,26 @@ pub struct AnimeSubmission {
     pub moderator_notes: Option<String>,
     /// The current status of the submission
     pub status: SubmissionStatus,
+
+    #[graphql(skip)]
+    pub created_at: Timestamp,
+
+    #[graphql(skip)]
+    pub finished_at: Option<Timestamp>,
 }
 
 #[ComplexObject]
 impl AnimeSubmission {
+    /// The date that the resource was created
+    async fn created_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
+        format_datetime(&self.created_at, &format)
+    }
+
+    /// The date that the submission was fully handled
+    async fn finished_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<Option<String>> {
+        format_option_datetime(self.finished_at.as_ref(), &format)
+    }
+
     /// Who made the submission
     async fn submitter(&self, ctx: &Context<'_>) -> Result<Option<User>> {
         let Some(user_id) = self.submitter_id else {
@@ -552,6 +570,8 @@ impl From<SubmissionAnime> for AnimeSubmission {
             moderator_id: model.moderator_id,
             anime_id: model.anime_id,
             anime_submission_id: model.anime_submission_id,
+            created_at: model.created_at,
+            finished_at: model.finished_at,
         }
     }
 }

@@ -30,6 +30,8 @@ pub struct SubmissionAnime {
     #[default]
     pub updated_at: Timestamp,
 
+    pub finished_at: Option<Timestamp>,
+
     #[belongs_to(foreign_key = "user_id")]
     pub submitter: BelongsTo<Option<User>>,
 
