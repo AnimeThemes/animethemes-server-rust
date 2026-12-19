@@ -2,6 +2,7 @@ use async_graphql::connection::{Connection, DefaultConnectionName, EdgeNameType,
 use async_graphql::{Context, InputObject, Object, OutputType, Result, ResultExt};
 use laravel::auth::{Auth, Authorizable};
 use laravel::db::Direction;
+use laravel::model::Relation;
 
 use crate::AppError;
 use crate::enums::SubmissionStatus;
@@ -11,11 +12,12 @@ use crate::graphql::enums::sort::submission::AnimeSubmissionSort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
 use crate::graphql::types::content::submissions::AnimeSubmission;
 use crate::models::auth::User as UserModel;
-use crate::models::content::SubmissionAnime;
+use crate::models::content::{Anime, DraftAnime, SubmissionAnime};
 use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(InputObject, Default)]
 pub struct AnimeSubmissionFilterInput {
+    title_like: Option<String>,
     status: Option<SubmissionStatus>,
     anime_id: Option<u64>,
 }
@@ -91,7 +93,11 @@ impl AnimeSubmissionQuery {
 
         let query = SubmissionAnime::query()
             .filter(filter.status.map(|v| SubmissionAnime::status.eq(v)))
-            .filter(filter.anime_id.map(|v| SubmissionAnime::anime_id.eq(v)));
+            .filter(filter.anime_id.map(|v| SubmissionAnime::anime_id.eq(v)))
+            .filter(filter.title_like.map(|v| {
+                SubmissionAnime::anime.exists_where(Anime::title.like(v.clone()))
+                    | SubmissionAnime::anime_submission.exists_where(DraftAnime::title.like(v))
+            }));
 
         let mut cursor_sorts = sort
             .as_deref()
