@@ -38,7 +38,7 @@ pub use submissions::{
     Submission, SubmissionComparison, SubmissionComparisonCreate, SubmissionComparisonType, SubmissionEdge,
     SubmissionEdgeCreate,
 };
-pub use synonym::{DraftSynonym, Synonym};
+pub use synonym::{DraftSynonym, Synonym, SynonymableType};
 pub use theme::{DraftTheme, Theme};
 pub use theme_staff::ThemeStaff;
 pub use themegroup::{DraftThemeGroup, ThemeGroup};

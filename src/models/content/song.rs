@@ -1,6 +1,7 @@
 use laravel::model::{HasMany, MorphMany, model};
 use laravel::time::Timestamp;
 
+use crate::models::Nameable;
 use crate::models::content::{Resource, Theme};
 use crate::search::documents::SongDocument;
 
@@ -31,4 +32,14 @@ pub struct DraftSong {
     pub title_native: Option<String>,
     #[default]
     pub created_at: Timestamp,
+}
+
+impl Nameable for Song {
+    fn label(&self) -> &'static str {
+        "Song"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.title.clone().unwrap_or_else(|| self.id.to_string()))
+    }
 }

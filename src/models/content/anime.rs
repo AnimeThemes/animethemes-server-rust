@@ -2,6 +2,7 @@ use laravel::model::{BelongsToMany, HasMany, MorphMany, model};
 use laravel::time::Timestamp;
 
 use crate::enums::content::{AnimeFormat, AnimeSeason};
+use crate::models::Nameable;
 use crate::models::content::anime_series::AnimeSeriesPivot;
 use crate::models::content::anime_studios::AnimeStudioPivot;
 use crate::models::content::{Image, Resource, Series, Studio, Synonym, Theme};
@@ -59,4 +60,14 @@ pub struct DraftAnime {
     pub year: Option<i32>,
     #[default]
     pub created_at: Timestamp,
+}
+
+impl Nameable for Anime {
+    fn label(&self) -> &'static str {
+        "Anime"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.title.clone())
+    }
 }

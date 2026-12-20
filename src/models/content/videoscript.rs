@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::http::handlers::streams;
+use crate::models::Nameable;
 use crate::models::content::Video;
 
 #[model(table = "video_scripts")]
@@ -24,5 +25,15 @@ pub struct VideoScript {
 impl VideoScript {
     pub fn link(&self) -> laravel::Result<String> {
         route!(streams::script_download::show, id = self.id)
+    }
+}
+
+impl Nameable for VideoScript {
+    fn label(&self) -> &'static str {
+        "Video Script"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.path.clone())
     }
 }

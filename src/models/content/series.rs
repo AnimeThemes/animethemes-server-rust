@@ -1,6 +1,7 @@
 use laravel::model::{BelongsToMany, model};
 use laravel::time::Timestamp;
 
+use crate::models::Nameable;
 use crate::models::content::Anime;
 use crate::models::content::anime_series::AnimeSeriesPivot;
 use crate::search::documents::SeriesDocument;
@@ -29,4 +30,14 @@ pub struct DraftSeries {
     pub title: Option<String>,
     #[default]
     pub created_at: Timestamp,
+}
+
+impl Nameable for Series {
+    fn label(&self) -> &'static str {
+        "Series"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.title.clone())
+    }
 }

@@ -1,6 +1,7 @@
 use laravel::model::{BelongsToMany, HasMany, MorphMany, model};
 use laravel::time::Timestamp;
 
+use crate::models::Nameable;
 use crate::models::content::artist_members::ArtistMemberPivot;
 use crate::models::content::{Image, Resource, SongStaff, Synonym};
 use crate::search::documents::ArtistDocument;
@@ -51,4 +52,14 @@ pub struct DraftArtist {
     pub information: Option<String>,
     #[default]
     pub created_at: Timestamp,
+}
+
+impl Nameable for Artist {
+    fn label(&self) -> &'static str {
+        "Artist"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.name.clone())
+    }
 }

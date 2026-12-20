@@ -4,6 +4,7 @@ use laravel::time::Timestamp;
 use laravel_sortable::Sortable;
 
 use crate::enums::content::ImageFacet;
+use crate::models::Nameable;
 use crate::models::content::{Anime, Artist, Studio};
 
 #[morph]
@@ -60,4 +61,32 @@ pub struct DraftImage {
     pub mimetype: Option<String>,
     #[default]
     pub created_at: Timestamp,
+}
+
+impl Nameable for Image {
+    fn label(&self) -> &'static str {
+        "Image"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.path.clone())
+    }
+}
+
+impl Nameable for ImageableType {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Anime(model) => model.label(),
+            Self::Artist(model) => model.label(),
+            Self::Studio(model) => model.label(),
+        }
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        match self {
+            Self::Anime(model) => model.get_name().await,
+            Self::Artist(model) => model.get_name().await,
+            Self::Studio(model) => model.get_name().await,
+        }
+    }
 }

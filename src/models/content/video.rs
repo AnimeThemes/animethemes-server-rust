@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::{VideoOverlap, VideoSource};
 use crate::http::handlers::streams;
+use crate::models::Nameable;
 use crate::models::content::entry_videos::EntryVideoPivot;
 use crate::models::content::{Audio, Entry, VideoScript};
 use crate::search::documents::VideoDocument;
@@ -101,5 +102,15 @@ impl Video {
         }
 
         priority
+    }
+}
+
+impl Nameable for Video {
+    fn label(&self) -> &'static str {
+        "Video"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.basename.clone())
     }
 }

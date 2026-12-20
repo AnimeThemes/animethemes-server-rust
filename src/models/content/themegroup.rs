@@ -1,6 +1,7 @@
 use laravel::model::{HasMany, model};
 use laravel::time::Timestamp;
 
+use crate::models::Nameable;
 use crate::models::content::Theme;
 use crate::search::documents::ThemeGroupDocument;
 
@@ -28,4 +29,14 @@ pub struct DraftThemeGroup {
     pub slug: Option<String>,
     #[default]
     pub created_at: Timestamp,
+}
+
+impl Nameable for ThemeGroup {
+    fn label(&self) -> &'static str {
+        "Group"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.name.clone())
+    }
 }

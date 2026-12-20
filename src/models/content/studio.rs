@@ -1,6 +1,7 @@
 use laravel::model::{BelongsToMany, MorphMany, model};
 use laravel::time::Timestamp;
 
+use crate::models::Nameable;
 use crate::models::content::anime_studios::AnimeStudioPivot;
 use crate::models::content::{Anime, Image, Resource};
 use crate::search::documents::StudioDocument;
@@ -35,4 +36,14 @@ pub struct DraftStudio {
     pub name: Option<String>,
     #[default]
     pub created_at: Timestamp,
+}
+
+impl Nameable for Studio {
+    fn label(&self) -> &'static str {
+        "Studio"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.name.clone())
+    }
 }
