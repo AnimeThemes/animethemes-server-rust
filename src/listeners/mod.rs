@@ -5,6 +5,7 @@ use crate::events::ExampleEvent;
 pub mod discord;
 pub mod hashids;
 pub mod reorder_after_delete;
+pub mod storage;
 pub mod verified;
 
 #[listener]

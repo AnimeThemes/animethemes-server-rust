@@ -35,6 +35,9 @@ pub struct SaveAnimeInput {
     #[validate(min_length(1), max_length(5000))]
     pub synopsis: Sometimes<Option<String>>,
 
+    #[validate(max_length(10000))]
+    pub mod_notes: Sometimes<Option<String>>,
+
     // Submission
     pub submission_sources: Option<String>,
     pub submission_id: Option<u64>,
@@ -167,7 +170,8 @@ impl SaveAnimeAction {
             .when_defined(input.season, |b, v| b.season(v))
             .when_defined(input.year, |b, v| b.year(v))
             .when_defined(input.format, |b, v| b.format(v))
-            .when_defined(input.synopsis, |b, v| b.synopsis(v));
+            .when_defined(input.synopsis, |b, v| b.synopsis(v))
+            .when_defined(input.mod_notes, |b, v| b.mod_notes(v));
 
         let anime = match anime {
             Some(anime) => Anime::update_or_create(Anime::id.eq(anime.id), values).await?,

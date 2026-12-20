@@ -5,15 +5,16 @@ use crate::enums::SubmissionStatus;
 use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
 use crate::graphql::loaders::content::global::animeseries::AnimeSeriesModelLoader;
 use crate::graphql::loaders::content::global::animestudio::AnimeStudioModelLoader;
-use crate::graphql::loaders::content::global::artist::{ArtistLoader, DraftArtistLoader};
+use crate::graphql::loaders::content::global::artist::{ArtistLoader, ArtistMemberModelLoader, DraftArtistLoader};
 use crate::graphql::loaders::content::global::entry::{DraftEntryLoader, EntryLoader};
+use crate::graphql::loaders::content::global::image::{DraftImageLoader, ImageLoader};
 use crate::graphql::loaders::content::global::resource::{DraftResourceLoader, ResourceLoader};
 use crate::graphql::loaders::content::global::series::{DraftSeriesLoader, SeriesLoader};
 use crate::graphql::loaders::content::global::song::{DraftSongLoader, SongLoader};
 use crate::graphql::loaders::content::global::songstaff::SongStaffLoader;
 use crate::graphql::loaders::content::global::studio::{DraftStudioLoader, StudioLoader};
 use crate::graphql::loaders::content::global::synonym::{DraftSynonymLoader, SynonymLoader};
-use crate::graphql::loaders::content::global::theme::{DraftThemeLoader, ThemeLoader};
+use crate::graphql::loaders::content::global::theme::{DraftThemeLoader, ThemeLoader, ThemeStaffModelLoader};
 use crate::graphql::loaders::content::global::themegroup::{DraftThemeGroupLoader, ThemeGroupLoader};
 use crate::graphql::loaders::content::global::user::UserLoader;
 use crate::graphql::loaders::content::submissions::{
@@ -25,7 +26,9 @@ use crate::graphql::types::content::anime::{Anime, DraftAnime};
 use crate::graphql::types::content::anime_series::AnimeSeries;
 use crate::graphql::types::content::anime_studios::AnimeStudio;
 use crate::graphql::types::content::artist::{Artist, DraftArtist};
+use crate::graphql::types::content::artist_member::ArtistMember;
 use crate::graphql::types::content::entry::{DraftEntry, Entry};
+use crate::graphql::types::content::image::{DraftImage, Image};
 use crate::graphql::types::content::resource::{DraftExternalResource, ExternalResource};
 use crate::graphql::types::content::series::{DraftSeries, Series};
 use crate::graphql::types::content::song::Song;
@@ -33,6 +36,7 @@ use crate::graphql::types::content::song_staff::SongStaff;
 use crate::graphql::types::content::studio::{DraftStudio, Studio};
 use crate::graphql::types::content::synonym::{DraftSynonym, Synonym};
 use crate::graphql::types::content::theme::{DraftTheme, Theme};
+use crate::graphql::types::content::theme_staff::ThemeStaff;
 use crate::graphql::types::content::themegroup::{DraftThemeGroup, ThemeGroup};
 use crate::graphql::utils::{format_datetime, format_option_datetime};
 use crate::models::content::{
@@ -210,6 +214,48 @@ impl AnimeSubmission {
         Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
     }
 
+    async fn artist_members(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::ArtistMember,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
+    async fn theme_staffs(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::ThemeStaff,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
+    async fn images(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(AnimeSubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionAnimeComparisonType::Image,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+    }
+
     async fn studios(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
         let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
 
@@ -235,6 +281,9 @@ pub struct AnimeSubmissionComparison {
     resource_id: Option<u64>,
     synonym_id: Option<u64>,
     song_staff_id: Option<u64>,
+    image_id: Option<u64>,
+    artist_member_id: Option<u64>,
+    theme_staff_id: Option<u64>,
 }
 
 #[Object]
@@ -314,6 +363,36 @@ impl AnimeSubmissionComparison {
         Ok(loader.load_one(synonym_id).await?.map(Into::into))
     }
 
+    async fn artist_member(&self, ctx: &Context<'_>) -> Result<Option<ArtistMember>> {
+        let Some(id) = self.artist_member_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<ArtistMemberModelLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    async fn theme_staff(&self, ctx: &Context<'_>) -> Result<Option<ThemeStaff>> {
+        let Some(id) = self.theme_staff_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<ThemeStaffModelLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    async fn image(&self, ctx: &Context<'_>) -> Result<Option<Image>> {
+        let Some(image_id) = self.image_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<ImageLoader>>();
+
+        Ok(loader.load_one(image_id).await?.map(Into::into))
+    }
+
     /// The song staff pending an update
     async fn song_staff(&self, ctx: &Context<'_>) -> Result<Option<SongStaff>> {
         let Some(song_staff_id) = self.song_staff_id else {
@@ -339,6 +418,8 @@ pub struct AnimeSubmissionEdge {
     resource_submission_id: Option<u64>,
     #[graphql(skip)]
     synonym_submission_id: Option<u64>,
+    #[graphql(skip)]
+    image_submission_id: Option<u64>,
     #[graphql(skip)]
     song_id: Option<u64>,
     #[graphql(skip)]
@@ -422,6 +503,16 @@ impl AnimeSubmissionEdge {
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<DraftSynonymLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    async fn image_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftImage>> {
+        let Some(id) = self.image_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftImageLoader>>();
 
         Ok(loader.load_one(id).await?.map(Into::into))
     }
@@ -587,6 +678,9 @@ impl From<SubmissionAnimeComparison> for AnimeSubmissionComparison {
             resource_id: model.resource_id,
             synonym_id: model.synonym_id,
             song_staff_id: model.song_staff_id,
+            image_id: model.image_id,
+            artist_member_id: model.artist_member_id,
+            theme_staff_id: model.theme_staff_id,
         }
     }
 }
@@ -598,6 +692,7 @@ impl From<SubmissionAnimeEdge> for AnimeSubmissionEdge {
             entry_submission_id: model.entry_submission_id,
             resource_submission_id: model.resource_submission_id,
             synonym_submission_id: model.synonym_submission_id,
+            image_submission_id: model.image_submission_id,
             song_id: model.song_id,
             song_submission_id: model.song_submission_id,
             group_id: model.group_id,

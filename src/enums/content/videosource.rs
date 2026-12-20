@@ -3,6 +3,7 @@ use laravel::db::{Decode, Nullable, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
+use crate::impl_enum_project;
 
 #[derive(Enum, Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[repr(i32)]
@@ -19,6 +20,8 @@ pub enum VideoSource {
 
     LD = 5,
 }
+
+impl_enum_project!(VideoSource, WEB, RAW, BD, DVD, VHS, LD,);
 
 impl Decode for VideoSource {
     fn decode(row: &Row, index: usize) -> laravel::Result<Self> {

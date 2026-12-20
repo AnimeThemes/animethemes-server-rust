@@ -1,16 +1,16 @@
-use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{ComplexObject, Context, InputObject, Result, SimpleObject};
+use async_graphql::connection::{Connection, DefaultConnectionName, EmptyFields, OpaqueCursor};
+use async_graphql::{ComplexObject, Context, InputObject, Result, ResultExt, SimpleObject};
 use laravel::db::Direction;
 use laravel::time::Timestamp;
 
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::playlist_sort::PlaylistSort;
+use crate::graphql::enums::sort::submission::AnimeSubmissionSort;
 use crate::graphql::enums::sort::user::favorite_sort::FavoriteSort;
 use crate::graphql::enums::sort::user::rating_sort::RatingSort;
 use crate::graphql::enums::sort::user::watchhistory_sort::WatchHistorySort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
-use crate::graphql::loaders::auth::user::user_anime_submissions::UserAnimeSubmissionsLoader;
 use crate::graphql::loaders::auth::user::user_favorites::{
     UserFavoritesLoader, UserFavoritesLoaderKey, UserFavoritesLoaderQuery,
 };
@@ -19,6 +19,7 @@ use crate::graphql::loaders::auth::user::user_ratings::{
 };
 use crate::graphql::loaders::auth::user::user_roles::UserRolesLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
+use crate::graphql::queries::submissions::AnimeSubmissionConnectionEdge;
 use crate::graphql::types::auth::role::Role;
 use crate::graphql::types::content::submissions::AnimeSubmission;
 use crate::graphql::types::list::playlist::Playlist;
@@ -27,6 +28,7 @@ use crate::graphql::types::user::rating::Rating;
 use crate::graphql::types::user::watchhistory::WatchHistory;
 use crate::graphql::utils::{format_datetime, format_option_datetime};
 use crate::models::auth::User;
+use crate::models::content::SubmissionAnime;
 use crate::models::list::Playlist as PlaylistModel;
 use crate::models::user::WatchHistory as WatchHistoryModel;
 
@@ -195,11 +197,48 @@ impl Me {
         Ok(models.into_iter().map(Rating::from).collect())
     }
 
-    async fn anime_submissions(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmission>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<UserAnimeSubmissionsLoader>>();
+    /// The anime submissions of the authenticated user.
+    async fn anime_submissions(
+        &self,
+        ctx: &Context<'_>,
+        pagination: Option<PaginationInput>,
+        sort: Option<Vec<AnimeSubmissionSort>>,
+    ) -> Result<
+        Connection<
+            OpaqueCursor<PaginationCursor>,
+            AnimeSubmission,
+            EmptyFields,
+            EmptyFields,
+            DefaultConnectionName,
+            AnimeSubmissionConnectionEdge,
+        >,
+    > {
+        if let Some(pagination) = &pagination {
+            pagination.validate(ctx).await.extend()?;
+        }
 
-        let models = loader.load_one(self.id).await?.unwrap_or_default();
+        let query = SubmissionAnime::query().filter(SubmissionAnime::user_id.eq(self.id));
 
-        Ok(models.into_iter().map(AnimeSubmission::from).collect())
+        let mut cursor_sorts = sort
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(AnimeSubmissionSort::cursor_sort)
+            .collect::<Vec<_>>();
+
+        if !cursor_sorts.iter().any(|sort| {
+            matches!(
+                &sort.key,
+                CursorSortKey::Column(column)
+                    if *column == SubmissionAnime::id.name()
+            )
+        }) {
+            cursor_sorts.push(CursorSort {
+                key: CursorSortKey::Column(SubmissionAnime::id.name()),
+                order: Direction::Asc,
+            });
+        }
+
+        cursor_paginate(query, ctx, cursor_sorts, pagination).await
     }
 }

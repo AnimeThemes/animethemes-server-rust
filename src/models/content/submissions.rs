@@ -3,7 +3,7 @@ use laravel::time::Timestamp;
 
 use crate::enums::SubmissionStatus;
 use crate::models::auth::User;
-use crate::models::content::{Anime, DraftAnime};
+use crate::models::content::{Anime, DraftAnime, DraftImage};
 
 #[model(table = "submission_anime")]
 pub struct SubmissionAnime {
@@ -55,6 +55,9 @@ pub enum SubmissionAnimeComparisonType {
     Resource,
     Synonym,
     SongStaff,
+    Image,
+    ArtistMember,
+    ThemeStaff,
 }
 
 #[model(table = "submission_anime_comparison")]
@@ -72,6 +75,9 @@ pub struct SubmissionAnimeComparison {
     pub anime_studio_id: Option<u64>,
     pub resource_id: Option<u64>,
     pub synonym_id: Option<u64>,
+    pub image_id: Option<u64>,
+    pub artist_member_id: Option<u64>,
+    pub theme_staff_id: Option<u64>,
 
     #[default]
     pub created_at: Timestamp,
@@ -91,6 +97,7 @@ pub struct SubmissionAnimeEdge {
     pub entry_submission_id: Option<u64>,
     pub resource_submission_id: Option<u64>,
     pub synonym_submission_id: Option<u64>,
+    pub image_submission_id: Option<u64>,
     pub song_id: Option<u64>,
     pub song_submission_id: Option<u64>,
     pub group_id: Option<u64>,
@@ -111,4 +118,10 @@ pub struct SubmissionAnimeEdge {
     pub notes: Option<String>,
     pub role: Option<String>,
     pub relevance: Option<i64>,
+
+    #[belongs_to(foreign_key = "comparison_id")]
+    pub comparison: BelongsTo<SubmissionAnimeComparison>,
+
+    #[belongs_to(foreign_key = "image_submission_id")]
+    pub image_submission: BelongsTo<Option<DraftImage>>,
 }

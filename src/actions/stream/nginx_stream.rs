@@ -1,3 +1,4 @@
+use laravel::config::filesystems::DiskConfig;
 use laravel::http::client::reqwest::Url;
 use laravel::prelude::*;
 use laravel::storage;
@@ -58,6 +59,22 @@ pub struct NginxStream;
 
 impl NginxStream {
     pub async fn stream(file: &Streamable<'_>, disposition: Disposition) -> laravel::Result<Response> {
+        let is_local = matches!(
+            laravel::config().filesystems.disks.get(file.disk),
+            Some(DiskConfig::Local(_))
+        );
+
+        if is_local {
+            let disk = storage::disk(file.disk)?;
+
+            let response = match disposition {
+                Disposition::Inline => disk.response(file.path)?,
+                Disposition::Attachment => disk.download(file.path)?,
+            };
+
+            return Ok(response.name(file.basename).content_type(file.mimetype).into_response());
+        }
+
         let signed_url = storage::disk(file.disk)?.temporary_url(file.path, 5.minutes()).await?;
 
         let url = Url::parse(&signed_url)?;

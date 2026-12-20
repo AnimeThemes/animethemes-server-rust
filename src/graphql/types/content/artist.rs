@@ -75,6 +75,7 @@ impl Artist {
                 member.id,
                 member.into(),
                 ArtistMemberEdgeFields {
+                    id: pivot.id,
                     alias: pivot.alias,
                     r#as: pivot.r#as,
                     notes: pivot.notes,
@@ -104,6 +105,7 @@ impl Artist {
                 group.id,
                 group.into(),
                 ArtistMemberEdgeFields {
+                    id: pivot.id,
                     alias: pivot.alias,
                     r#as: pivot.r#as,
                     notes: pivot.notes,

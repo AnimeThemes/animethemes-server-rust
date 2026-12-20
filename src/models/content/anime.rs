@@ -13,6 +13,7 @@ pub struct Anime {
     #[column("anime_id")]
     pub id: u64,
     pub format: Option<AnimeFormat>,
+    pub mod_notes: Option<String>,
     pub season: Option<AnimeSeason>,
     pub slug: String,
     pub synopsis: Option<String>,

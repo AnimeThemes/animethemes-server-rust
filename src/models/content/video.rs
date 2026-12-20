@@ -78,4 +78,28 @@ impl Video {
 
         tags.join("")
     }
+
+    pub fn priority(&self) -> i32 {
+        let mut priority = match self.source {
+            Some(VideoSource::BD) => 60,
+            Some(VideoSource::DVD) => 50,
+            Some(VideoSource::LD) => 40,
+            Some(VideoSource::VHS) => 30,
+            Some(VideoSource::WEB) => 20,
+            Some(VideoSource::RAW) => 10,
+            None => 0,
+        };
+
+        match self.overlap {
+            VideoOverlap::Over => priority -= 8,
+            VideoOverlap::Trans => priority -= 5,
+            VideoOverlap::None => {}
+        }
+
+        if self.lyrics || self.subbed {
+            priority -= 1;
+        }
+
+        priority
+    }
 }

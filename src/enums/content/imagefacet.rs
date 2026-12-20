@@ -1,5 +1,5 @@
 use async_graphql::Enum;
-use laravel::db::{Decode, Row, Value};
+use laravel::db::{Decode, Nullable, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
@@ -54,6 +54,12 @@ impl From<ImageFacet> for Value<'_> {
 impl From<&ImageFacet> for Value<'_> {
     fn from(value: &ImageFacet) -> Self {
         (*value).into()
+    }
+}
+
+impl Nullable for ImageFacet {
+    fn null() -> Value<'static> {
+        Value::Integer(None)
     }
 }
 

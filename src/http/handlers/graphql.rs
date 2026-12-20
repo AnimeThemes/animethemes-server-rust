@@ -1,16 +1,20 @@
 use std::sync::Arc;
 
 use async_graphql::extensions::apollo_persisted_queries::{ApolloPersistedQueries, LruCacheStorage};
-use async_graphql::http::GraphiQLSource;
-use async_graphql::{EmptySubscription, Schema};
-use async_graphql_axum::{GraphQLBatchRequest, GraphQLResponse};
+use async_graphql::http::{GraphiQLSource, MultipartOptions, receive_batch_body};
+use async_graphql::{BatchRequest, EmptySubscription, Schema};
+use async_graphql_axum::GraphQLResponse;
+use async_graphql_axum::rejection::GraphQLRejection;
+use futures_util::TryStreamExt;
 use laravel::auth::{Auth, EmailVerification, Passwords};
 use laravel::axum::Extension;
+use laravel::axum::extract::{FromRequest, Request as AxumRequest};
 use laravel::axum::response::{Html, IntoResponse as AxumIntoResponse};
 use laravel::container::{Inject, singleton};
 use laravel::context;
 use laravel::prelude::*;
 
+use crate::actions::entities::content::video::MAX_VIDEO_SIZE;
 use crate::graphql::loaders::loaders::RegisterLoaders;
 use crate::graphql::mutation::Mutation;
 use crate::graphql::query::Query;
@@ -42,13 +46,39 @@ pub async fn create_schemas() -> laravel::Result<GraphQLSchemas> {
     Ok(GraphQLSchemas { public, internal })
 }
 
+pub struct GraphQLRequestBody(BatchRequest);
+
+impl<S: Send + Sync> FromRequest<S> for GraphQLRequestBody {
+    type Rejection = GraphQLRejection;
+
+    async fn from_request(request: AxumRequest, _state: &S) -> Result<Self, Self::Rejection> {
+        let content_type = request
+            .headers()
+            .get(laravel::http::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(ToString::to_string);
+
+        let body = request
+            .into_body()
+            .into_data_stream()
+            .map_err(|error| std::io::Error::other(error.to_string()))
+            .into_async_read();
+
+        let options = MultipartOptions::default()
+            .max_file_size(MAX_VIDEO_SIZE as usize)
+            .max_num_files(1);
+
+        Ok(Self(receive_batch_body(content_type, body, options).await?))
+    }
+}
+
 pub async fn graphql_handler(
     schemas: Inject<GraphQLSchemas>,
     auth: Auth<User>,
     passwords: Passwords<User>,
     verification: EmailVerification<User>,
     Extension(can_bypass): Extension<CanBypass>,
-    req: GraphQLBatchRequest,
+    req: GraphQLRequestBody,
 ) -> laravel::Result<Response> {
     let user = auth.user().await?;
 
@@ -61,7 +91,7 @@ pub async fn graphql_handler(
     context::add_hidden("actor_id", user.as_ref().map(|user| user.id));
 
     let request = req
-        .into_inner()
+        .0
         .data(auth)
         .data(user)
         .data(can_bypass)

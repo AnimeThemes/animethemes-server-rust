@@ -1,20 +1,22 @@
-use async_graphql::{ComplexObject, Context, Error, InputObject, Object, Result, SimpleObject};
+use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
+use async_graphql::{ComplexObject, Context, Error, InputObject, Object, Result, ResultExt, SimpleObject};
 use laravel::auth::{Auth, Authorizable};
+use laravel::db::Direction;
 
 use crate::AppError;
 use crate::enums::LocalizedEnum;
 use crate::enums::list::PlaylistVisibility;
+use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
+use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::track_sort::PlaylistTrackSort;
+use crate::graphql::inputs::pagination_input::PaginationInput;
 use crate::graphql::loaders::content::global::user::UserLoader;
-use crate::graphql::loaders::list::playlist::playlist_tracks::{
-    PlaylistTracksLoader, PlaylistTracksLoaderKey, PlaylistTracksLoaderQuery,
-};
 use crate::graphql::loaders::list::playlist::playlist_tracks_count::PlaylistTracksCountLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::auth::user::User;
 use crate::graphql::types::list::track::PlaylistTrack;
 use crate::models::auth::User as UserModel;
-use crate::models::list::Playlist as PlaylistModel;
+use crate::models::list::{Playlist as PlaylistModel, Track};
 use crate::policies::list::playlist::PlaylistPolicy;
 use crate::policies::list::track::PlaylistTrackPolicy;
 
@@ -85,20 +87,47 @@ impl Playlist {
     async fn tracks(
         &self,
         ctx: &Context<'_>,
+        pagination: Option<PaginationInput>,
         filter: Option<PlaylistTracksFilterInput>,
         sort: Option<Vec<PlaylistTrackSort>>,
-    ) -> Result<Vec<PlaylistTrack>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<PlaylistTracksLoader>>();
+    ) -> Result<Connection<OpaqueCursor<PaginationCursor>, PlaylistTrack, EmptyFields, EmptyFields>> {
+        if let Some(pagination) = &pagination {
+            pagination.validate(ctx).await.extend()?;
+        }
 
-        let models = loader
-            .load_one(PlaylistTracksLoaderKey {
-                key: self.id,
-                query: PlaylistTracksLoaderQuery { filter, sort },
-            })
-            .await?
-            .unwrap_or_default();
+        let filter = filter.unwrap_or(PlaylistTracksFilterInput {
+            entry_id: None,
+            video_id: None,
+        });
 
-        Ok(models.into_iter().map(PlaylistTrack::from).collect())
+        let query = Track::query()
+            .filter(Track::playlist_id.eq(self.id))
+            .filter(Track::entry_id.is_not_null())
+            .filter(Track::video_id.is_not_null())
+            .filter(filter.entry_id.map(|id| Track::entry_id.eq(id)))
+            .filter(filter.video_id.map(|id| Track::video_id.eq(id)));
+
+        let mut cursor_sorts = sort
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(PlaylistTrackSort::cursor_sort)
+            .collect::<Vec<_>>();
+
+        if !cursor_sorts.iter().any(|sort| {
+            matches!(
+                &sort.key,
+                CursorSortKey::Column(column)
+                    if *column == Track::id.name()
+            )
+        }) {
+            cursor_sorts.push(CursorSort {
+                key: CursorSortKey::Column(Track::id.name()),
+                order: Direction::Asc,
+            });
+        }
+
+        cursor_paginate(query, ctx, cursor_sorts, pagination).await
     }
 
     async fn permissions(&self, _ctx: &Context<'_>) -> PlaylistPermissions {

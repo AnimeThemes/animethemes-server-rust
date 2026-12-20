@@ -3,6 +3,7 @@ use laravel::db::{Decode, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
+use crate::impl_enum_project;
 
 #[derive(Enum, Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[repr(i32)]
@@ -13,6 +14,8 @@ pub enum VideoOverlap {
 
     Over = 2,
 }
+
+impl_enum_project!(VideoOverlap, None, Trans, Over,);
 
 impl Decode for VideoOverlap {
     fn decode(row: &Row, index: usize) -> laravel::Result<Self> {

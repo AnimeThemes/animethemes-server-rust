@@ -30,9 +30,10 @@ use crate::graphql::loaders::content::entry::entry_videos::EntryVideosLoader;
 use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
 use crate::graphql::loaders::content::global::animeseries::AnimeSeriesModelLoader;
 use crate::graphql::loaders::content::global::animestudio::AnimeStudioModelLoader;
-use crate::graphql::loaders::content::global::artist::{ArtistLoader, DraftArtistLoader};
+use crate::graphql::loaders::content::global::artist::{ArtistLoader, ArtistMemberModelLoader, DraftArtistLoader};
 use crate::graphql::loaders::content::global::audio::AudioLoader;
 use crate::graphql::loaders::content::global::entry::{DraftEntryLoader, EntryLoader};
+use crate::graphql::loaders::content::global::image::{DraftImageLoader, ImageLoader};
 use crate::graphql::loaders::content::global::page::PageLoader;
 use crate::graphql::loaders::content::global::playlist::PlaylistLoader;
 use crate::graphql::loaders::content::global::resource::{DraftResourceLoader, ResourceLoader};
@@ -41,7 +42,7 @@ use crate::graphql::loaders::content::global::song::{DraftSongLoader, SongLoader
 use crate::graphql::loaders::content::global::songstaff::SongStaffLoader;
 use crate::graphql::loaders::content::global::studio::{DraftStudioLoader, StudioLoader};
 use crate::graphql::loaders::content::global::synonym::{DraftSynonymLoader, SynonymLoader};
-use crate::graphql::loaders::content::global::theme::{DraftThemeLoader, ThemeLoader};
+use crate::graphql::loaders::content::global::theme::{DraftThemeLoader, ThemeLoader, ThemeStaffModelLoader};
 use crate::graphql::loaders::content::global::themegroup::{DraftThemeGroupLoader, ThemeGroupLoader};
 use crate::graphql::loaders::content::global::user::UserLoader;
 use crate::graphql::loaders::content::global::video::VideoLoader;
@@ -58,7 +59,6 @@ use crate::graphql::loaders::content::theme::theme_staffs::ThemeStaffsLoader;
 use crate::graphql::loaders::content::video::video_entries::VideoThemeEntriesLoader;
 use crate::graphql::loaders::content::video::video_script::VideoScriptLoader;
 use crate::graphql::loaders::content::video::video_tracks::VideoTracksLoader;
-use crate::graphql::loaders::list::playlist::playlist_tracks::PlaylistTracksLoader;
 use crate::graphql::loaders::list::playlist::playlist_tracks_count::PlaylistTracksCountLoader;
 use crate::graphql::mutation::Mutation;
 use crate::http::middleware::CanBypass;
@@ -95,8 +95,10 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             // Global
             .data(loader(AnimeLoader {}, can_bypass))
             .data(loader(ArtistLoader {}, can_bypass))
+            .data(loader(ArtistMemberModelLoader {}, can_bypass))
             .data(loader(AudioLoader {}, can_bypass))
             .data(loader(EntryLoader {}, can_bypass))
+            .data(loader(ImageLoader {}, can_bypass))
             .data(loader(PageLoader {}, can_bypass))
             .data(loader(PlaylistLoader {}, can_bypass))
             .data(loader(ResourceLoader {}, can_bypass))
@@ -106,6 +108,7 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(StudioLoader {}, can_bypass))
             .data(loader(SynonymLoader {}, can_bypass))
             .data(loader(ThemeLoader {}, can_bypass))
+            .data(loader(ThemeStaffModelLoader {}, can_bypass))
             .data(loader(ThemeGroupLoader {}, can_bypass))
             .data(loader(UserLoader {}, can_bypass))
             .data(loader(VideoLoader {}, can_bypass))
@@ -122,6 +125,7 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(DraftThemeGroupLoader {}, can_bypass))
             .data(loader(DraftResourceLoader {}, can_bypass))
             .data(loader(DraftSynonymLoader {}, can_bypass))
+            .data(loader(DraftImageLoader {}, can_bypass))
             // General
             .data(loader(UserPlaylistsLoader {}, can_bypass))
             .data(loader(UserRatingsLoader {}, can_bypass))
@@ -156,7 +160,6 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(VideoThemeEntriesLoader {}, can_bypass))
             .data(loader(VideoScriptLoader {}, can_bypass))
             .data(loader(VideoTracksLoader {}, can_bypass))
-            .data(loader(PlaylistTracksLoader {}, can_bypass))
             .data(loader(PlaylistTracksCountLoader {}, can_bypass))
             // Submissions
             .data(loader(AnimeSubmissionComparisonLoader {}, can_bypass))

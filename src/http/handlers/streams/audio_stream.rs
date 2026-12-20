@@ -26,7 +26,7 @@ pub async fn show(
 
     NginxStream::stream(
         &Streamable {
-            disk: "audios_nyc",
+            disk: config.audio_disks[0].as_str(),
             path: &audio.path,
             basename: &audio.basename,
             mimetype: &audio.mimetype,

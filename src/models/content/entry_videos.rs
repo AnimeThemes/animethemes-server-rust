@@ -24,7 +24,7 @@ pub struct EntryVideo {
 #[join_row(table = "entry_video")]
 pub struct EntryVideoPivot {
     pub entry_id: u64,
-    pub studio_id: u64,
+    pub video_id: u64,
     #[default]
     pub created_at: Timestamp,
     #[default]

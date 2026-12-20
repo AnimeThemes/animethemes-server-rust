@@ -28,7 +28,7 @@ pub use artist_members::ArtistMember;
 pub use audio::Audio;
 pub use entry::{DraftEntry, Entry};
 pub use entry_videos::EntryVideo;
-pub use image::{Image, ImageableType};
+pub use image::{DraftImage, Image, ImageableType};
 pub use resource::{DraftResource, Resource, ResourceableType};
 pub use series::{DraftSeries, Series};
 pub use song::{DraftSong, Song};

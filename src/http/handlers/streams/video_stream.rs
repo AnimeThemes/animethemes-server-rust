@@ -26,7 +26,7 @@ pub async fn show(
 
     NginxStream::stream(
         &Streamable {
-            disk: "videos_nyc",
+            disk: config.video_disks[0].as_str(),
             path: &video.path,
             basename: &video.basename,
             mimetype: &video.mimetype,

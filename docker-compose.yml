@@ -7,6 +7,8 @@ services:
         ports:
             - '${APP_PORT:-80}:8000'
         env_file: .env
+        volumes:
+            - './storage/app:/app/storage/app'
         networks:
             - rs-network
             - shared-network
@@ -19,6 +21,8 @@ services:
         command: ["schedule:work"]
         restart: unless-stopped
         env_file: .env
+        volumes:
+            - './storage/app:/app/storage/app'
         networks:
             - rs-network
             - shared-network
@@ -28,9 +32,11 @@ services:
     worker-rs:
         image: '${APP_IMAGE:-animethemes-server-rs:local}'
         container_name: animethemes-server-rs-worker
-        command: ["queue:work", "--queue=default,discord"]
+        command: ["queue:work", "--queue=default,discord,optimize-image"]
         restart: unless-stopped
         env_file: .env
+        volumes:
+            - './storage/app:/app/storage/app'
         networks:
             - rs-network
             - shared-network

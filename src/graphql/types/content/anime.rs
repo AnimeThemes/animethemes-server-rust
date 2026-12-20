@@ -1,5 +1,6 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use laravel::auth::{Auth, Authorizable};
 
 use crate::enums::LocalizedEnum;
 use crate::enums::content::{AnimeFormat, AnimeSeason};
@@ -20,7 +21,9 @@ use crate::graphql::types::content::series::Series;
 use crate::graphql::types::content::studio::Studio;
 use crate::graphql::types::content::synonym::Synonym;
 use crate::graphql::types::content::theme::Theme;
+use crate::models::auth::User;
 use crate::models::content::{Anime as AnimeModel, DraftAnime as DraftAnimeModel};
+use crate::policies::user::submission::SubmissionAnimePolicy;
 
 #[derive(SimpleObject)]
 pub struct AnimeTitle {
@@ -53,10 +56,26 @@ pub struct Anime {
     pub synopsis: Option<String>,
     /// The premiere season year of the anime
     pub year: Option<i32>,
+
+    #[graphql(skip)]
+    pub mod_notes: Option<String>,
 }
 
 #[ComplexObject]
 impl Anime {
+    /// Notes visible only to moderators
+    async fn mod_notes(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        let Some(user) = ctx.data::<Auth<User>>()?.user().await? else {
+            return Ok(None);
+        };
+
+        if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+            return Ok(None);
+        }
+
+        Ok(self.mod_notes.clone())
+    }
+
     /// The URL for the anime page on the website
     async fn site_url(&self, _ctx: &Context<'_>) -> String {
         format!("https://animethemes.moe/anime/{}", self.slug)
@@ -224,6 +243,7 @@ impl From<AnimeModel> for Anime {
             slug: model.slug,
             synopsis: model.synopsis,
             year: model.year,
+            mod_notes: model.mod_notes,
         }
     }
 }

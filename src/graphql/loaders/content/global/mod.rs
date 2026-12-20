@@ -4,6 +4,7 @@ pub mod animestudio;
 pub mod artist;
 pub mod audio;
 pub mod entry;
+pub mod image;
 pub mod page;
 pub mod playlist;
 pub mod resource;

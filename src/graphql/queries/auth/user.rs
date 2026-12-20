@@ -17,6 +17,12 @@ pub struct UserQuery;
 
 #[Object]
 impl UserQuery {
+    async fn user(&self, name: String) -> Result<Option<User>> {
+        let model = UserModel::query().filter(UserModel::name.eq(name)).first().await?;
+
+        Ok(model.map(User::from))
+    }
+
     async fn users(
         &self,
         ctx: &Context<'_>,
