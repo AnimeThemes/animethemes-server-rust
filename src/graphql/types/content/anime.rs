@@ -23,7 +23,7 @@ use crate::graphql::types::content::synonym::Synonym;
 use crate::graphql::types::content::theme::Theme;
 use crate::models::auth::User;
 use crate::models::content::{Anime as AnimeModel, DraftAnime as DraftAnimeModel};
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::content::anime::AnimePolicy;
 
 #[derive(SimpleObject)]
 pub struct AnimeTitle {
@@ -69,7 +69,7 @@ impl Anime {
             return Ok(None);
         };
 
-        if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if !user.can(AnimePolicy::view_any_moderator_notes, ()).await? {
             return Ok(None);
         }
 

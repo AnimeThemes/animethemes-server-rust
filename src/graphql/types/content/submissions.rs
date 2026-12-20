@@ -18,9 +18,10 @@ use crate::graphql::loaders::content::global::theme::{DraftThemeLoader, ThemeLoa
 use crate::graphql::loaders::content::global::themegroup::{DraftThemeGroupLoader, ThemeGroupLoader};
 use crate::graphql::loaders::content::global::user::UserLoader;
 use crate::graphql::loaders::content::submissions::{
-    AnimeSubmissionComparisonLoader, AnimeSubmissionComparisonLoaderKey, AnimeSubmissionEdgeLoader,
+    SubmissionComparisonLoader, SubmissionComparisonLoaderKey, SubmissionEdgeLoader,
 };
 use crate::graphql::loaders::loaders::SharedDataLoader;
+use crate::graphql::queries::submissions::SubmissionType;
 use crate::graphql::types::auth::user::User;
 use crate::graphql::types::content::anime::{Anime, DraftAnime};
 use crate::graphql::types::content::anime_series::AnimeSeries;
@@ -40,12 +41,13 @@ use crate::graphql::types::content::theme_staff::ThemeStaff;
 use crate::graphql::types::content::themegroup::{DraftThemeGroup, ThemeGroup};
 use crate::graphql::utils::{format_datetime, format_option_datetime};
 use crate::models::content::{
-    SubmissionAnime, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    Submission as SubmissionModel, SubmissionComparison as SubmissionComparisonModel, SubmissionComparisonType,
+    SubmissionEdge as SubmissionEdgeModel,
 };
 
 #[derive(SimpleObject)]
 #[graphql(complex)]
-pub struct AnimeSubmission {
+pub struct Submission {
     pub id: u64,
 
     #[graphql(skip)]
@@ -60,12 +62,23 @@ pub struct AnimeSubmission {
     #[graphql(skip)]
     pub anime_submission_id: Option<u64>,
 
+    #[graphql(skip)]
+    pub artist_id: Option<u64>,
+
+    #[graphql(skip)]
+    pub artist_submission_id: Option<u64>,
+
+    /// What the submission targets
+    pub r#type: SubmissionType,
+
     /// The sources to support the submission
     pub sources: String,
     /// The notes from who handled the submission
     pub moderator_notes: Option<String>,
     /// The current status of the submission
     pub status: SubmissionStatus,
+    /// The general fields the submitter changed or cleared
+    pub changed_fields: Vec<String>,
 
     #[graphql(skip)]
     pub created_at: Timestamp,
@@ -75,7 +88,7 @@ pub struct AnimeSubmission {
 }
 
 #[ComplexObject]
-impl AnimeSubmission {
+impl Submission {
     /// The date that the resource was created
     async fn created_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
         format_datetime(&self.created_at, &format)
@@ -120,7 +133,7 @@ impl AnimeSubmission {
     }
 
     /// The requested changes to the anime
-    async fn submission(&self, ctx: &Context<'_>) -> Result<Option<DraftAnime>> {
+    async fn anime_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftAnime>> {
         let Some(anime_submission_id) = self.anime_submission_id else {
             return Ok(None);
         };
@@ -130,149 +143,171 @@ impl AnimeSubmission {
         Ok(loader.load_one(anime_submission_id).await?.map(Into::into))
     }
 
-    async fn synonyms(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    /// The artist who is pending a submission
+    async fn artist(&self, ctx: &Context<'_>) -> Result<Option<Artist>> {
+        let Some(artist_id) = self.artist_id else {
+            return Ok(None);
+        };
 
-        let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionAnimeComparisonType::Synonym,
-            })
-            .await?
-            .unwrap_or_default();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ArtistLoader>>();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(loader.load_one(artist_id).await?.map(Into::into))
     }
 
-    async fn resources(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    /// The requested changes to the artist
+    async fn artist_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftArtist>> {
+        let Some(artist_submission_id) = self.artist_submission_id else {
+            return Ok(None);
+        };
 
-        let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionAnimeComparisonType::Resource,
-            })
-            .await?
-            .unwrap_or_default();
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftArtistLoader>>();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(loader.load_one(artist_submission_id).await?.map(Into::into))
     }
 
-    async fn themes(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    async fn synonyms(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
 
         let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
+            .load_one(SubmissionComparisonLoaderKey {
                 key: self.id,
-                r#type: SubmissionAnimeComparisonType::Theme,
+                r#type: SubmissionComparisonType::Synonym,
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
     }
 
-    async fn entries(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    async fn resources(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
 
         let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
+            .load_one(SubmissionComparisonLoaderKey {
                 key: self.id,
-                r#type: SubmissionAnimeComparisonType::Entry,
+                r#type: SubmissionComparisonType::Resource,
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
     }
 
-    async fn song_staffs(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    async fn themes(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
 
         let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
+            .load_one(SubmissionComparisonLoaderKey {
                 key: self.id,
-                r#type: SubmissionAnimeComparisonType::SongStaff,
+                r#type: SubmissionComparisonType::Theme,
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
     }
 
-    async fn series(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    async fn entries(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
 
         let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
+            .load_one(SubmissionComparisonLoaderKey {
                 key: self.id,
-                r#type: SubmissionAnimeComparisonType::AnimeSeries,
+                r#type: SubmissionComparisonType::Entry,
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
     }
 
-    async fn artist_members(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    async fn song_staffs(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
 
         let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
+            .load_one(SubmissionComparisonLoaderKey {
                 key: self.id,
-                r#type: SubmissionAnimeComparisonType::ArtistMember,
+                r#type: SubmissionComparisonType::SongStaff,
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
     }
 
-    async fn theme_staffs(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    async fn series(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
 
         let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
+            .load_one(SubmissionComparisonLoaderKey {
                 key: self.id,
-                r#type: SubmissionAnimeComparisonType::ThemeStaff,
+                r#type: SubmissionComparisonType::AnimeSeries,
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
     }
 
-    async fn images(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    async fn artist_members(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
 
         let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
+            .load_one(SubmissionComparisonLoaderKey {
                 key: self.id,
-                r#type: SubmissionAnimeComparisonType::Image,
+                r#type: SubmissionComparisonType::ArtistMember,
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
     }
 
-    async fn studios(&self, ctx: &Context<'_>) -> Result<Vec<AnimeSubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionComparisonLoader>>();
+    async fn theme_staffs(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
 
         let models = loader
-            .load_one(AnimeSubmissionComparisonLoaderKey {
+            .load_one(SubmissionComparisonLoaderKey {
                 key: self.id,
-                r#type: SubmissionAnimeComparisonType::AnimeStudio,
+                r#type: SubmissionComparisonType::ThemeStaff,
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(AnimeSubmissionComparison::from).collect())
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
+    }
+
+    async fn images(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(SubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionComparisonType::Image,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
+    }
+
+    async fn studios(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
+
+        let models = loader
+            .load_one(SubmissionComparisonLoaderKey {
+                key: self.id,
+                r#type: SubmissionComparisonType::AnimeStudio,
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(SubmissionComparison::from).collect())
     }
 }
 
 /// Snapshot of the database
-pub struct AnimeSubmissionComparison {
+pub struct SubmissionComparison {
     pub id: u64,
     anime_series_id: Option<u64>,
     anime_studio_id: Option<u64>,
@@ -287,18 +322,18 @@ pub struct AnimeSubmissionComparison {
 }
 
 #[Object]
-impl AnimeSubmissionComparison {
+impl SubmissionComparison {
     /// The requested changes to the snapshot
-    async fn submission(&self, ctx: &Context<'_>) -> Result<AnimeSubmissionEdge> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSubmissionEdgeLoader>>();
+    async fn submission(&self, ctx: &Context<'_>) -> Result<SubmissionEdge> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionEdgeLoader>>();
 
         let model = loader.load_one(self.id).await?.ok_or("Submission edge not found")?;
 
         Ok(model.into())
     }
 
-    /// The series pivot, currently unused because we have no pivots for anime series
-    async fn series(&self, ctx: &Context<'_>) -> Result<Option<AnimeSeries>> {
+    /// The anime series pivot pending an update
+    async fn anime_series(&self, ctx: &Context<'_>) -> Result<Option<AnimeSeries>> {
         let Some(anime_series_id) = self.anime_series_id else {
             return Ok(None);
         };
@@ -308,8 +343,8 @@ impl AnimeSubmissionComparison {
         Ok(loader.load_one(anime_series_id).await?.map(Into::into))
     }
 
-    /// The studio pivot, currently unused because we have no pivots for anime studios
-    async fn studio(&self, ctx: &Context<'_>) -> Result<Option<AnimeStudio>> {
+    /// The anime studio pivot pending an update
+    async fn anime_studio(&self, ctx: &Context<'_>) -> Result<Option<AnimeStudio>> {
         let Some(anime_studio_id) = self.anime_studio_id else {
             return Ok(None);
         };
@@ -408,7 +443,7 @@ impl AnimeSubmissionComparison {
 /// The proposed fields to update or a new draft
 #[derive(SimpleObject, Default)]
 #[graphql(complex)]
-pub struct AnimeSubmissionEdge {
+pub struct SubmissionEdge {
     pub id: u64,
     #[graphql(skip)]
     theme_submission_id: Option<u64>,
@@ -462,7 +497,7 @@ pub struct AnimeSubmissionEdge {
 }
 
 #[ComplexObject]
-impl AnimeSubmissionEdge {
+impl SubmissionEdge {
     /// The requested changes to the existing theme or a new theme
     async fn theme_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftTheme>> {
         let Some(theme_submission_id) = self.theme_submission_id else {
@@ -650,9 +685,13 @@ impl AnimeSubmissionEdge {
     }
 }
 
-impl From<SubmissionAnime> for AnimeSubmission {
-    fn from(model: SubmissionAnime) -> Self {
+impl From<SubmissionModel> for Submission {
+    fn from(model: SubmissionModel) -> Self {
         Self {
+            r#type: SubmissionType::of(&model),
+            changed_fields: model.changed_fields.clone().map(|fields| fields.0).unwrap_or_default(),
+            artist_id: model.artist_id,
+            artist_submission_id: model.artist_submission_id,
             id: model.id,
             sources: model.sources.clone(),
             moderator_notes: model.moderator_notes.clone(),
@@ -667,8 +706,8 @@ impl From<SubmissionAnime> for AnimeSubmission {
     }
 }
 
-impl From<SubmissionAnimeComparison> for AnimeSubmissionComparison {
-    fn from(model: SubmissionAnimeComparison) -> Self {
+impl From<SubmissionComparisonModel> for SubmissionComparison {
+    fn from(model: SubmissionComparisonModel) -> Self {
         Self {
             id: model.id,
             anime_series_id: model.anime_series_id,
@@ -684,8 +723,8 @@ impl From<SubmissionAnimeComparison> for AnimeSubmissionComparison {
         }
     }
 }
-impl From<SubmissionAnimeEdge> for AnimeSubmissionEdge {
-    fn from(model: SubmissionAnimeEdge) -> Self {
+impl From<SubmissionEdgeModel> for SubmissionEdge {
+    fn from(model: SubmissionEdgeModel) -> Self {
         Self {
             id: model.id,
             theme_submission_id: model.theme_submission_id,

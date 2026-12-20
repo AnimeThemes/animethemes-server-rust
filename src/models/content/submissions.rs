@@ -1,12 +1,13 @@
+use laravel::db::Json;
 use laravel::model::{BelongsTo, HasOne, model};
 use laravel::time::Timestamp;
 
 use crate::enums::SubmissionStatus;
 use crate::models::auth::User;
-use crate::models::content::{Anime, DraftAnime, DraftImage};
+use crate::models::content::{Anime, Artist, DraftAnime, DraftArtist, DraftImage};
 
-#[model(table = "submission_anime")]
-pub struct SubmissionAnime {
+#[model(table = "submissions")]
+pub struct Submission {
     #[key]
     pub id: u64,
 
@@ -23,6 +24,14 @@ pub struct SubmissionAnime {
     pub anime_submission_id: Option<u64>,
     /// The anime the submission references
     pub anime_id: Option<u64>,
+
+    /// The changes requested to the existing artist
+    pub artist_submission_id: Option<u64>,
+    /// The artist the submission references
+    pub artist_id: Option<u64>,
+
+    /// The general fields the submitter changed or cleared
+    pub changed_fields: Option<Json<Vec<String>>>,
 
     #[default]
     pub created_at: Timestamp,
@@ -43,11 +52,17 @@ pub struct SubmissionAnime {
 
     #[belongs_to(foreign_key = "anime_submission_id")]
     pub anime_submission: BelongsTo<Option<DraftAnime>>,
+
+    #[belongs_to(foreign_key = "artist_id")]
+    pub artist: BelongsTo<Option<Artist>>,
+
+    #[belongs_to(foreign_key = "artist_submission_id")]
+    pub artist_submission: BelongsTo<Option<DraftArtist>>,
 }
 
 #[derive(Clone, Eq, PartialEq, Debug, Hash, serde::Serialize, serde::Deserialize, laravel::Enum)]
 #[serde(rename_all = "snake_case")]
-pub enum SubmissionAnimeComparisonType {
+pub enum SubmissionComparisonType {
     AnimeSeries,
     AnimeStudio,
     Theme,
@@ -60,13 +75,13 @@ pub enum SubmissionAnimeComparisonType {
     ThemeStaff,
 }
 
-#[model(table = "submission_anime_comparison")]
-pub struct SubmissionAnimeComparison {
+#[model(table = "submission_comparisons")]
+pub struct SubmissionComparison {
     #[key]
     pub id: u64,
-    pub submission_anime_id: u64,
+    pub submission_id: u64,
 
-    pub r#type: SubmissionAnimeComparisonType,
+    pub r#type: SubmissionComparisonType,
 
     pub theme_id: Option<u64>,
     pub entry_id: Option<u64>,
@@ -83,11 +98,11 @@ pub struct SubmissionAnimeComparison {
     pub created_at: Timestamp,
 
     #[has_one(foreign_key = "comparison_id")]
-    pub edge: HasOne<SubmissionAnimeEdge>,
+    pub edge: HasOne<SubmissionEdge>,
 }
 
-#[model(table = "submission_anime_edge")]
-pub struct SubmissionAnimeEdge {
+#[model(table = "submission_edges")]
+pub struct SubmissionEdge {
     #[key]
     pub id: u64,
 
@@ -120,7 +135,7 @@ pub struct SubmissionAnimeEdge {
     pub relevance: Option<i64>,
 
     #[belongs_to(foreign_key = "comparison_id")]
-    pub comparison: BelongsTo<SubmissionAnimeComparison>,
+    pub comparison: BelongsTo<SubmissionComparison>,
 
     #[belongs_to(foreign_key = "image_submission_id")]
     pub image_submission: BelongsTo<Option<DraftImage>>,

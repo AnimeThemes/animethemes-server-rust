@@ -19,11 +19,11 @@ use crate::enums::content::ImageFacet;
 use crate::jobs::CreateSmallCoverJob;
 use crate::models::auth::User;
 use crate::models::content::{
-    Anime, Artist, DraftImage, Image, Studio, SubmissionAnime, SubmissionAnimeComparison,
-    SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    Anime, Artist, DraftImage, Image, Studio, Submission, SubmissionComparison, SubmissionComparisonType,
+    SubmissionEdge,
 };
 use crate::policies::content::image::ImagePolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 pub const MAX_IMAGE_SIZE: u64 = 10 * MEGABYTE;
 const MAX_IMAGE_DIMENSION: usize = 8000;
@@ -176,7 +176,7 @@ impl UploadImageAction {
 
         let image = inspect(&file)?;
 
-        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(file, image, input, user).await;
         }
 
@@ -226,9 +226,9 @@ impl UploadImageAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let existing = SubmissionAnimeComparison::query()
-            .filter(SubmissionAnimeComparison::submission_anime_id.eq(submission.id))
-            .filter(SubmissionAnimeComparison::r#type.eq(SubmissionAnimeComparisonType::Image))
+        let existing = SubmissionComparison::query()
+            .filter(SubmissionComparison::submission_id.eq(submission.id))
+            .filter(SubmissionComparison::r#type.eq(SubmissionComparisonType::Image))
             .get()
             .await?;
 
@@ -238,7 +238,7 @@ impl UploadImageAction {
             )));
         }
 
-        let mut edge = SubmissionAnimeEdge::create();
+        let mut edge = SubmissionEdge::create();
 
         edge = match input.entity {
             Some(ImageableType::Artist(id)) => edge.artist_id(Some(id)),
@@ -252,10 +252,7 @@ impl UploadImageAction {
             Some(ImageableType::Anime(_)) | None => edge,
         };
 
-        let path = join(
-            &format!("anime-submission/{}", submission.id),
-            &random_name(image.extension),
-        );
+        let path = join(&format!("submissions/{}", submission.id), &random_name(image.extension));
 
         put_file_to_disks(&[config.image_submission_disk.clone()], &path, &file.path).await?;
 
@@ -268,8 +265,8 @@ impl UploadImageAction {
 
             comparison(
                 &submission,
-                SubmissionAnimeComparisonType::Image,
-                SubmissionAnimeComparison::create(),
+                SubmissionComparisonType::Image,
+                SubmissionComparison::create(),
                 edge.image_submission_id(Some(draft.id)),
             )
             .await?;
@@ -290,29 +287,28 @@ impl UploadImageAction {
     pub async fn publish(input: PublishImageSubmissionInput, user: &User) -> Result<u64, AppError> {
         input.validate().await.map_err(AppError::from)?;
 
-        user.authorize(SubmissionAnimePolicy::create_direct_entities, ())
-            .await?;
+        user.authorize(SubmissionPolicy::create_direct_entities, ()).await?;
         user.authorize(ImagePolicy::create, ()).await?;
 
         let config = media();
 
         let tx = laravel::db::begin().await?;
 
-        let edge = SubmissionAnimeEdge::query()
-            .filter(SubmissionAnimeEdge::image_submission_id.eq(input.image_submission_id))
-            .with((SubmissionAnimeEdge::comparison, SubmissionAnimeEdge::image_submission))
+        let edge = SubmissionEdge::query()
+            .filter(SubmissionEdge::image_submission_id.eq(input.image_submission_id))
+            .with((SubmissionEdge::comparison, SubmissionEdge::image_submission))
             .first_or_fail()
             .await?;
 
         let mut comparison = (*edge.comparison).clone();
 
-        let submission = SubmissionAnime::query()
-            .filter(SubmissionAnime::id.eq(comparison.submission_anime_id))
+        let submission = Submission::query()
+            .filter(Submission::id.eq(comparison.submission_id))
             .lock_for_update()
             .first_or_fail()
             .await?;
 
-        user.authorize(SubmissionAnimePolicy::update, &submission).await?;
+        user.authorize(SubmissionPolicy::update, &submission).await?;
 
         if comparison.image_id.is_some() {
             return Err(AppError::ForbiddenWithMessage(
@@ -335,32 +331,16 @@ impl UploadImageAction {
         );
 
         storage::disk(&config.image_submission_disk)?
-            .copy_to_disk_as(&storage::disk(&config.image_disk)?, &source, &path)
+            .move_to_disk_as(&storage::disk(&config.image_disk)?, &source, &path)
             .await?;
 
-        let result = async {
-            let image = Self::attach(input.entity, &path).await?;
+        let image = Self::attach(input.entity, &path).await?;
 
-            comparison.update().image_id(Some(image.id)).await?;
+        comparison.update().image_id(Some(image.id)).await?;
 
-            tx.commit().await?;
+        tx.commit().await?;
 
-            Ok::<u64, AppError>(image.id)
-        }
-        .await;
-
-        match result {
-            Ok(id) => {
-                let _ = storage::disk(&config.image_submission_disk)?.delete(&source).await;
-
-                Ok(id)
-            }
-            Err(error) => {
-                let _ = storage::disk(&config.image_disk)?.delete(&path).await;
-
-                Err(error)
-            }
-        }
+        Ok(image.id)
     }
 
     async fn attach(entity: ImageableType, path: &str) -> Result<Image, AppError> {

@@ -1,12 +1,11 @@
 use async_graphql::{Context, Object, Result, ResultExt};
 use laravel::auth::{Auth, Authorizable};
-use laravel::model::Relation;
 
 use crate::AppError;
 use crate::actions::entities::document::page::{SavePageAction, SavePageInput};
 use crate::graphql::types::document::page::Page;
 use crate::models::auth::User;
-use crate::models::document::{Page as PageModel, PageRole};
+use crate::models::document::Page as PageModel;
 use crate::policies::document::page::PagePolicy;
 
 #[derive(Default)]
@@ -23,20 +22,13 @@ impl PageMutation {
             .extend()?;
 
         let model = if let Some(id) = id {
-            Some(
-                PageModel::query()
-                    .with(PageModel::page_roles.with(PageRole::role))
-                    .find(id)
-                    .await?
-                    .ok_or(AppError::NotFound)
-                    .extend()?,
-            )
+            Some(PageModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?)
         } else {
             None
         };
 
         if let Some(page) = &model {
-            user.authorize(PagePolicy::update, (&page, &page.page_roles))
+            user.authorize(PagePolicy::update, &page)
                 .await
                 .map_err(AppError::from)
                 .extend()?;
@@ -60,14 +52,9 @@ impl PageMutation {
             .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let page = PageModel::query()
-            .with(PageModel::page_roles.with(PageRole::role))
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let page = PageModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
 
-        user.authorize(PagePolicy::delete, (&page, &page.page_roles))
+        user.authorize(PagePolicy::delete, &page)
             .await
             .map_err(AppError::from)
             .extend()?;

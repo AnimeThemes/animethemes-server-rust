@@ -11,11 +11,11 @@ use crate::enums::content::ResourceSite;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    Anime, Artist, DraftResource, Entry, Resource, Song, Studio, SubmissionAnimeComparison,
-    SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    Anime, Artist, DraftResource, Entry, Resource, Song, Studio, SubmissionComparison, SubmissionComparisonType,
+    SubmissionEdge,
 };
 use crate::policies::content::resource::ResourcePolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(OneofObject, Copy, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,7 +63,7 @@ impl SaveResourceAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -108,7 +108,7 @@ impl SaveResourceAction {
             _ => None,
         };
 
-        let mut edge = SubmissionAnimeEdge::create();
+        let mut edge = SubmissionEdge::create();
 
         edge = match entity {
             Some(ResourceableType::Anime(_id)) => edge,
@@ -137,8 +137,8 @@ impl SaveResourceAction {
 
         comparison(
             &submission,
-            SubmissionAnimeComparisonType::Resource,
-            SubmissionAnimeComparison::create().resource_id(id).entry_id(entry_id),
+            SubmissionComparisonType::Resource,
+            SubmissionComparison::create().resource_id(id).entry_id(entry_id),
             edge.resource_submission_id(Some(draft.id)),
         )
         .await?;

@@ -8,10 +8,10 @@ use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    DraftEntry, DraftTheme, Entry, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Theme,
+    DraftEntry, DraftTheme, Entry, SubmissionComparison, SubmissionComparisonType, SubmissionEdge, Theme,
 };
 use crate::policies::content::entry::EntryPolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveEntryInput")]
@@ -49,7 +49,7 @@ impl SaveEntryAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -76,11 +76,9 @@ impl SaveEntryAction {
 
         comparison(
             &submission,
-            SubmissionAnimeComparisonType::Entry,
-            SubmissionAnimeComparison::create()
-                .theme_id(input.theme_id)
-                .entry_id(id),
-            SubmissionAnimeEdge::create()
+            SubmissionComparisonType::Entry,
+            SubmissionComparison::create().theme_id(input.theme_id).entry_id(id),
+            SubmissionEdge::create()
                 .theme_submission_id(input.theme_submission_id)
                 .entry_submission_id(Some(draft.id)),
         )

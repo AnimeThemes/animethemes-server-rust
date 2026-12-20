@@ -8,7 +8,7 @@ use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftStudio, Studio};
 use crate::policies::content::studio::StudioPolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveStudioInput")]
@@ -31,7 +31,7 @@ impl SaveStudioAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;
         }
 

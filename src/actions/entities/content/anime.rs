@@ -1,5 +1,6 @@
 use async_graphql::InputObject;
 use laravel::auth::Authorizable;
+use laravel::db::Json;
 use laravel::feature;
 use laravel::validation::{Sometimes as LaravelSometimes, Validate};
 use serde::Deserialize;
@@ -9,9 +10,9 @@ use crate::enums::SubmissionStatus;
 use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{Anime, DraftAnime, SubmissionAnime};
+use crate::models::content::{Anime, DraftAnime, Submission};
 use crate::policies::content::anime::AnimePolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 use crate::{AppError, features};
 
 #[derive(InputObject, Validate)]
@@ -72,7 +73,7 @@ impl SaveAnimeAction {
         }
 
         if user
-            .authorize(SubmissionAnimePolicy::create_direct_entities, ())
+            .authorize(SubmissionPolicy::create_direct_entities, ())
             .await
             .is_err()
         {
@@ -87,6 +88,28 @@ impl SaveAnimeAction {
         Ok(Self::save_published(model, input, user).await?.id)
     }
 
+    fn changed_fields(input: &SaveAnimeInput) -> Vec<String> {
+        let title = input.title.as_ref();
+
+        [
+            ("title.romaji", title.is_some_and(|value| value.romaji.is_some())),
+            (
+                "title.english",
+                title.is_some_and(|value| !value.english.0.is_missing()),
+            ),
+            ("title.native", title.is_some_and(|value| !value.native.0.is_missing())),
+            ("slug", input.slug.is_some()),
+            ("season", !input.season.0.is_missing()),
+            ("year", !input.year.0.is_missing()),
+            ("format", !input.format.0.is_missing()),
+            ("synopsis", !input.synopsis.0.is_missing()),
+        ]
+        .into_iter()
+        .filter(|(_, changed)| *changed)
+        .map(|(field, _)| field.to_owned())
+        .collect()
+    }
+
     async fn create_submission(id: Option<u64>, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
         if !feature::active(features::allow_submissions).await? {
             return Err(AppError::ForbiddenWithMessage(
@@ -94,7 +117,9 @@ impl SaveAnimeAction {
             ));
         }
 
-        user.authorize(SubmissionAnimePolicy::create, ()).await?;
+        user.authorize(SubmissionPolicy::create, ()).await?;
+
+        let changed_fields = Self::changed_fields(&input);
 
         let tx = laravel::db::begin().await?;
         let title = input.title.unwrap_or_default();
@@ -110,9 +135,10 @@ impl SaveAnimeAction {
             .when_defined(input.synopsis, |b, v| b.synopsis(v))
             .await?;
 
-        let submission = SubmissionAnime::create()
+        let submission = Submission::create()
             .anime_id(id)
             .anime_submission_id(Some(draft.id))
+            .changed_fields(Some(Json(changed_fields)))
             .user_id(Some(user.id))
             .sources(input.submission_sources.unwrap_or_default())
             .status(SubmissionStatus::Pending)
@@ -124,13 +150,14 @@ impl SaveAnimeAction {
     }
 
     async fn review_submission(submission_id: u64, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
-        let mut submission = SubmissionAnime::query()
-            .filter(SubmissionAnime::id.eq(submission_id))
+        let mut submission = Submission::query()
+            .filter(Submission::id.eq(submission_id))
+            .filter(Submission::artist_submission_id.is_null())
             .lock_for_update()
             .first_or_fail()
             .await?;
 
-        user.authorize(SubmissionAnimePolicy::update, &submission).await?;
+        user.authorize(SubmissionPolicy::update, &submission).await?;
 
         let tx = laravel::db::begin().await?;
 

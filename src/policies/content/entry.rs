@@ -26,7 +26,10 @@ impl EntryPolicy {
     }
 
     pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -34,7 +37,10 @@ impl EntryPolicy {
     }
 
     pub async fn update(user: &User, _entry: &Entry) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -42,7 +48,10 @@ impl EntryPolicy {
     }
 
     pub async fn delete(user: &User, _entry: &Entry) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -50,7 +59,7 @@ impl EntryPolicy {
     }
 
     pub async fn attach_video(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user.has_any_role([Roles::Admin, Roles::Encoder]).await? {
             return Ok(Access::allow());
         }
 
@@ -58,7 +67,7 @@ impl EntryPolicy {
     }
 
     pub async fn detach_video(user: &User, _pivot: &EntryVideo) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user.has_any_role([Roles::Admin, Roles::Encoder]).await? {
             return Ok(Access::allow());
         }
 

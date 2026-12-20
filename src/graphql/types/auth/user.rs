@@ -6,15 +6,15 @@ use laravel::db::Direction;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::playlist_sort::PlaylistSort;
-use crate::graphql::enums::sort::submission::AnimeSubmissionSort;
+use crate::graphql::enums::sort::submission::SubmissionSort;
 use crate::graphql::enums::sort::user::favorite_sort::FavoriteSort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
-use crate::graphql::queries::submissions::AnimeSubmissionConnectionEdge;
-use crate::graphql::types::content::submissions::AnimeSubmission;
+use crate::graphql::queries::submissions::{SubmissionConnectionEdge, SubmissionType};
+use crate::graphql::types::content::submissions::Submission;
 use crate::graphql::types::list::playlist::Playlist;
 use crate::graphql::types::user::favorite::Favorite;
 use crate::models::auth::User as UserModel;
-use crate::models::content::SubmissionAnime;
+use crate::models::content::Submission as SubmissionModel;
 use crate::models::list::Playlist as PlaylistModel;
 use crate::models::user::Favorite as FavoriteModel;
 use crate::policies::user::favorite::FavoritePolicy;
@@ -177,20 +177,21 @@ impl User {
             .await?)
     }
 
-    /// The anime submissions of the user
-    async fn anime_submissions(
+    /// The submissions of the user
+    async fn submissions(
         &self,
         ctx: &Context<'_>,
         pagination: Option<PaginationInput>,
-        sort: Option<Vec<AnimeSubmissionSort>>,
+        r#type: Option<SubmissionType>,
+        sort: Option<Vec<SubmissionSort>>,
     ) -> Result<
         Connection<
             OpaqueCursor<PaginationCursor>,
-            AnimeSubmission,
+            Submission,
             EmptyFields,
             EmptyFields,
             DefaultConnectionName,
-            AnimeSubmissionConnectionEdge,
+            SubmissionConnectionEdge,
         >,
     > {
         if !self.can_view_lists(ctx).await? {
@@ -201,24 +202,26 @@ impl User {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let query = SubmissionAnime::query().filter(SubmissionAnime::user_id.eq(self.id));
+        let query = SubmissionModel::query()
+            .filter(SubmissionModel::user_id.eq(self.id))
+            .filter(r#type.map(SubmissionType::condition));
 
         let mut cursor_sorts = sort
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .filter_map(AnimeSubmissionSort::cursor_sort)
+            .filter_map(SubmissionSort::cursor_sort)
             .collect::<Vec<_>>();
 
         if !cursor_sorts.iter().any(|sort| {
             matches!(
                 &sort.key,
                 CursorSortKey::Column(column)
-                    if *column == SubmissionAnime::id.name()
+                    if *column == SubmissionModel::id.name()
             )
         }) {
             cursor_sorts.push(CursorSort {
-                key: CursorSortKey::Column(SubmissionAnime::id.name()),
+                key: CursorSortKey::Column(SubmissionModel::id.name()),
                 order: Direction::Asc,
             });
         }

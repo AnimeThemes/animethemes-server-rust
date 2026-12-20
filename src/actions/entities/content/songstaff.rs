@@ -8,11 +8,10 @@ use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    Artist, DraftArtist, DraftSong, Song, SongStaff, SubmissionAnimeComparison, SubmissionAnimeComparisonType,
-    SubmissionAnimeEdge,
+    Artist, DraftArtist, DraftSong, Song, SongStaff, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
 };
 use crate::policies::content::songstaff::SongStaffPolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveSongStaffInput")]
@@ -63,7 +62,7 @@ impl SaveSongStaffAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -82,9 +81,9 @@ impl SaveSongStaffAction {
 
         let edge = comparison(
             &submission,
-            SubmissionAnimeComparisonType::SongStaff,
-            SubmissionAnimeComparison::create().song_staff_id(id),
-            SubmissionAnimeEdge::create()
+            SubmissionComparisonType::SongStaff,
+            SubmissionComparison::create().song_staff_id(id),
+            SubmissionEdge::create()
                 .song_id(input.song_id)
                 .song_submission_id(input.song_submission_id)
                 .artist_id(input.artist_id)

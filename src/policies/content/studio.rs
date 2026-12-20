@@ -26,7 +26,10 @@ impl StudioPolicy {
     }
 
     pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -34,7 +37,10 @@ impl StudioPolicy {
     }
 
     pub async fn update(user: &User, _studio: &Studio) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 

@@ -26,7 +26,10 @@ impl SynonymPolicy {
     }
 
     pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -34,7 +37,10 @@ impl SynonymPolicy {
     }
 
     pub async fn update(user: &User, _synonym: &Synonym) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -42,7 +48,10 @@ impl SynonymPolicy {
     }
 
     pub async fn delete(user: &User, _synonym: &Synonym) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 

@@ -75,6 +75,14 @@ impl Permissions {
         })
     }
 
+    async fn can_delete_content(&self, ctx: &Context<'_>) -> Result<bool> {
+        let Some(user) = ctx.data::<Auth<User>>()?.user().await? else {
+            return Ok(false);
+        };
+
+        Ok(has_any_role(&user.roles, &[Roles::Admin]))
+    }
+
     async fn is_moderator(&self, ctx: &Context<'_>) -> Result<bool> {
         let Some(user) = ctx.data::<Auth<User>>()?.user().await? else {
             return Ok(false);

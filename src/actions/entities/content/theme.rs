@@ -9,11 +9,11 @@ use crate::enums::content::ThemeType;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    DraftSong, DraftTheme, DraftThemeGroup, Song, SubmissionAnimeComparison, SubmissionAnimeComparisonType,
-    SubmissionAnimeEdge, Theme, ThemeGroup,
+    DraftSong, DraftTheme, DraftThemeGroup, Song, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
+    Theme, ThemeGroup,
 };
 use crate::policies::content::theme::ThemePolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveThemeInput")]
@@ -53,7 +53,7 @@ impl SaveThemeAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;
         }
 
@@ -78,9 +78,9 @@ impl SaveThemeAction {
 
         comparison(
             &submission,
-            SubmissionAnimeComparisonType::Theme,
-            SubmissionAnimeComparison::create().theme_id(input.id),
-            SubmissionAnimeEdge::create()
+            SubmissionComparisonType::Theme,
+            SubmissionComparison::create().theme_id(input.id),
+            SubmissionEdge::create()
                 .theme_submission_id(Some(draft.id))
                 .song_submission_id(input.song_submission_id)
                 .group_submission_id(input.group_submission_id)

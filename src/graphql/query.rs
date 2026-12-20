@@ -16,7 +16,7 @@ use crate::graphql::queries::content::video::VideoQuery;
 use crate::graphql::queries::document::page::PageQuery;
 use crate::graphql::queries::list::playlist::PlaylistQuery;
 use crate::graphql::queries::search::SearchQuery;
-use crate::graphql::queries::submissions::AnimeSubmissionQuery;
+use crate::graphql::queries::submissions::SubmissionQuery;
 use crate::graphql::types::auth::me::Me;
 use crate::graphql::types::auth::permissions::Permissions;
 use crate::models::auth::User;
@@ -39,7 +39,7 @@ pub struct Query(
     SeriesQuery,
     StudioQuery,
     VideoQuery,
-    AnimeSubmissionQuery,
+    SubmissionQuery,
 );
 
 #[derive(Default)]

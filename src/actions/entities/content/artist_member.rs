@@ -8,10 +8,10 @@ use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    Artist, ArtistMember, DraftArtist, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    Artist, ArtistMember, DraftArtist, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
 };
 use crate::policies::content::artist::ArtistPolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveArtistMemberInput")]
@@ -54,7 +54,7 @@ impl SaveArtistMemberAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -82,9 +82,9 @@ impl SaveArtistMemberAction {
 
         let edge = comparison(
             &submission,
-            SubmissionAnimeComparisonType::ArtistMember,
-            SubmissionAnimeComparison::create().artist_member_id(id),
-            SubmissionAnimeEdge::create()
+            SubmissionComparisonType::ArtistMember,
+            SubmissionComparison::create().artist_member_id(id),
+            SubmissionEdge::create()
                 .artist_id(input.artist_id)
                 .artist_submission_id(input.artist_submission_id)
                 .member_id(input.member_id)

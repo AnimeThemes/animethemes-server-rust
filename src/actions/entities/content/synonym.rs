@@ -10,10 +10,10 @@ use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
-    Anime, Artist, DraftSynonym, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge, Synonym,
+    Anime, Artist, DraftSynonym, SubmissionComparison, SubmissionComparisonType, SubmissionEdge, Synonym,
 };
 use crate::policies::content::synonym::SynonymPolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(OneofObject, Copy, Clone, Serialize, Deserialize)]
 pub enum SynonymableType {
@@ -54,7 +54,7 @@ impl SaveSynonymAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -85,9 +85,9 @@ impl SaveSynonymAction {
         });
 
         let edge = match input.entity.or(owner) {
-            Some(SynonymableType::Anime(_id)) => SubmissionAnimeEdge::create(),
-            Some(SynonymableType::Artist(id)) => SubmissionAnimeEdge::create().artist_id(Some(id)),
-            None => SubmissionAnimeEdge::create(),
+            Some(SynonymableType::Anime(_id)) => SubmissionEdge::create(),
+            Some(SynonymableType::Artist(id)) => SubmissionEdge::create().artist_id(Some(id)),
+            None => SubmissionEdge::create(),
         };
 
         let edge = match input.submission_entity {
@@ -103,8 +103,8 @@ impl SaveSynonymAction {
 
         comparison(
             &submission,
-            SubmissionAnimeComparisonType::Synonym,
-            SubmissionAnimeComparison::create().synonym_id(id),
+            SubmissionComparisonType::Synonym,
+            SubmissionComparison::create().synonym_id(id),
             edge.synonym_submission_id(Some(draft.id)),
         )
         .await?;

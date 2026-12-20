@@ -7,10 +7,10 @@ use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::models::auth::User;
 use crate::models::content::{
-    AnimeStudio, DraftStudio, Studio, SubmissionAnimeComparison, SubmissionAnimeComparisonType, SubmissionAnimeEdge,
+    AnimeStudio, DraftStudio, Studio, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
 };
 use crate::policies::content::anime::AnimePolicy;
-use crate::policies::user::submission::SubmissionAnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveAnimeStudioInput")]
@@ -37,7 +37,7 @@ impl SaveAnimeStudioAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if input.submission_id.is_some() || !user.can(SubmissionAnimePolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(id, input, user).await;
         }
 
@@ -56,9 +56,9 @@ impl SaveAnimeStudioAction {
 
         let edge = comparison(
             &submission,
-            SubmissionAnimeComparisonType::AnimeStudio,
-            SubmissionAnimeComparison::create().anime_studio_id(id),
-            SubmissionAnimeEdge::create()
+            SubmissionComparisonType::AnimeStudio,
+            SubmissionComparison::create().anime_studio_id(id),
+            SubmissionEdge::create()
                 .studio_id(input.studio_id)
                 .studio_submission_id(input.studio_submission_id),
         )
