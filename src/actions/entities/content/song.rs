@@ -1,121 +1,89 @@
-use async_graphql::{InputObject, MaybeUndefined};
-use loco_rs::app::AppContext;
-use sea_orm::{ActiveModelTrait, ActiveValue, ModelTrait, TryIntoModel};
-use validator::Validate;
+use async_graphql::InputObject;
+use laravel::auth::Authorizable;
+use laravel::validation::Validate;
+use serde::Deserialize;
 
-use crate::actions::entities::{nullable_string, optional, optional_string};
-use crate::entities::content::song;
-use crate::events::content::song_created::SongCreated;
-use crate::events::content::song_deleting::SongDeleting;
-use crate::events::content::song_updated::SongUpdated;
-use crate::middlewares::current_user::CurrentUser;
-use crate::rules::{validate_required_string, *};
-use crate::{AppError, events};
+use crate::AppError;
+use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
+use crate::models::auth::User;
+use crate::models::content::{DraftSong, Song};
+use crate::policies::content::song::SongPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveSongInput")]
 pub struct SaveSongInput {
-    #[validate(nested)]
+    #[graphql(skip)]
+    pub id: Option<u64>,
+
     pub title: Option<SongTitleInput>,
 }
 
-#[derive(Default, InputObject, Validate)]
+#[derive(Default, InputObject, Validate, Deserialize)]
 #[graphql(name = "SongTitleInput")]
 pub struct SongTitleInput {
-    #[validate(length(
-        min = 1,
-        max = 192,
-        message = "The romaji title must be between 1 and 192 characters."
-    ))]
+    #[validate(min_length(1), max_length(255))]
     pub romaji: Option<String>,
 
-    #[validate(custom(
-        function = "string::validate_length::<1, 192>",
-        message = "The native title must be between 1 and 192 characters."
-    ))]
-    pub native: MaybeUndefined<String>,
+    #[validate(min_length(1), max_length(255))]
+    pub native: Option<String>,
 }
 
 pub struct SaveSongAction;
 
 impl SaveSongAction {
-    pub async fn save(
-        ctx: &AppContext,
-        song: Option<song::Model>,
-        input: SaveSongInput,
-        user: &CurrentUser,
-    ) -> Result<song::Model, AppError> {
-        let mut errors = input.validate().err().unwrap_or_default();
+    pub async fn save(id: Option<u64>, mut input: SaveSongInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
-        if song.is_none() {
-            validate_required_string(
-                &mut errors,
-                "title.romaji",
-                input.title.as_ref().and_then(|t| t.romaji.as_deref()),
-                "The romaji title is required.",
-            );
+        input.validate().await.map_err(AppError::from)?;
+
+        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
         }
 
-        if !errors.is_empty() {
-            return Err(AppError::Validation(errors));
-        }
-
-        let title = input.title.unwrap_or_default();
-
-        let old_song = song.as_ref().cloned();
-
-        let song = song::ActiveModel {
-            id: optional(song.as_ref().map(|s| s.id)),
-            title: match optional_string(title.romaji) {
-                ActiveValue::Set(value) => ActiveValue::Set(Some(value)),
-                ActiveValue::Unchanged(value) => ActiveValue::Unchanged(Some(value)),
-                ActiveValue::NotSet => ActiveValue::NotSet,
-            },
-            title_native: nullable_string(title.native),
-            ..Default::default()
+        let model = match id {
+            Some(id) => Some(Song::find_or_fail(id).await?),
+            None => None,
         };
 
-        let song = song.save(&ctx.db).await?.try_into_model()?;
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
 
-        if let Some(old_song) = old_song {
-            events::dispatch(
-                ctx,
-                SongUpdated {
-                    old_song: old_song,
-                    new_song: song.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        } else {
-            events::dispatch(
-                ctx,
-                SongCreated {
-                    song: song.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        }
+    async fn save_submission(input: SaveSongInput, user: &User) -> Result<u64, AppError> {
+        authorize_submission(user).await?;
+
+        let title = input.title.as_ref();
+
+        let draft = DraftSong::create()
+            .title(title.and_then(|value| value.romaji.as_deref()))
+            .title_native(title.and_then(|value| value.native.as_deref()))
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(song: Option<Song>, input: SaveSongInput, user: &User) -> Result<Song, AppError> {
+        user.authorize(SongPolicy::create, ()).await?;
+
+        let title = input.title.as_ref();
+
+        let values = Song::create()
+            .when_some(title.and_then(|value| value.romaji.as_deref()), |b, v| b.title(v))
+            .when_some(title.and_then(|value| value.native.as_deref()), |b, v| {
+                b.title_native(v)
+            });
+
+        let song = match song {
+            Some(song) => Song::update_or_create(Song::id.eq(song.id), values).await?,
+            None => values.await?,
+        };
 
         Ok(song)
     }
 
-    pub async fn delete(
-        ctx: &AppContext,
-        song: song::Model,
-        user: &CurrentUser,
-    ) -> Result<(), AppError> {
-        events::dispatch(
-            ctx,
-            SongDeleting {
-                song: song.clone(),
-                user: Some(user.clone()),
-            },
-        )
-        .await;
-
-        song.delete(&ctx.db).await?;
+    pub async fn delete(song: Song, _user: &User) -> Result<(), AppError> {
+        song.delete().await?;
 
         Ok(())
     }

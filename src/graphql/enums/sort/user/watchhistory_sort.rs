@@ -1,10 +1,9 @@
 use async_graphql::Enum;
-use sea_orm::sea_query::Expr;
-use sea_orm::{EntityTrait, Order, QueryOrder, Select};
+use laravel::db::{self, Builder, Direction};
 
-use crate::entities::user::watchhistory;
 use crate::graphql::cursor::{CursorSort, CursorSortKey};
 use crate::graphql::enums::sort::GraphQLSort;
+use crate::models::user::WatchHistory;
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq, Debug, Hash)]
 pub enum WatchHistorySort {
@@ -14,28 +13,28 @@ pub enum WatchHistorySort {
 }
 
 impl GraphQLSort for WatchHistorySort {
-    type Entity = watchhistory::Entity;
+    type Model = WatchHistory;
 
-    fn cursor_sort(&self) -> Option<CursorSort<<Self::Entity as EntityTrait>::Column>> {
+    fn cursor_sort(&self) -> Option<CursorSort> {
         let (key, order) = match self {
-            Self::Id => (CursorSortKey::Column(watchhistory::Column::Id), Order::Asc),
-            Self::IdDesc => (CursorSortKey::Column(watchhistory::Column::Id), Order::Desc),
+            Self::Id => (CursorSortKey::Column(WatchHistory::id.name()), Direction::Asc),
+            Self::IdDesc => (CursorSortKey::Column(WatchHistory::id.name()), Direction::Desc),
             Self::Random => (
                 CursorSortKey::Random {
-                    id: watchhistory::Column::Id,
+                    id: WatchHistory::id.name(),
                 },
-                Order::Asc,
+                Direction::Asc,
             ),
         };
 
         Some(CursorSort { key, order })
     }
 
-    fn apply_sort(&self, query: Select<Self::Entity>) -> Select<Self::Entity> {
+    fn apply_sort(&self, query: Builder<Self::Model>) -> Builder<Self::Model> {
         match self {
-            Self::Id => query.order_by_asc(watchhistory::Column::Id),
-            Self::IdDesc => query.order_by_desc(watchhistory::Column::Id),
-            Self::Random => query.order_by_asc(Expr::cust("RAND()")),
+            Self::Id => query.order_by(WatchHistory::id),
+            Self::IdDesc => query.order_by(WatchHistory::id.desc()),
+            Self::Random => query.order_by(db::random()),
         }
     }
 }

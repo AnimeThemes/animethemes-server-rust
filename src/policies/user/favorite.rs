@@ -1,102 +1,78 @@
-use crate::entities::auth::role::Roles;
-use crate::entities::auth::sanction::Sanctions;
-use crate::entities::user::favorite;
-use crate::middlewares::current_user::CurrentUser;
-use crate::policies::{Policy, PolicyAction, PolicyResponse, get_sanction, has_any_role};
+use laravel::auth::{Access, policy};
+use spatie_permission::HasRoles;
+
+use crate::models::auth::{Roles, Sanctions, User};
+use crate::models::user::Favorite;
+use crate::policies::get_sanction;
 
 pub struct FavoritePolicy;
 
-impl Policy<&favorite::Model> for FavoritePolicy {
-    fn before(user: Option<&CurrentUser>, action: &PolicyAction) -> Option<PolicyResponse> {
-        if let Some(before) = <Self as Policy<&favorite::Model>>::global_before(user, action) {
-            return Some(before);
-        }
-
-        match user {
-            Some(user) => match action {
-                PolicyAction::Create | PolicyAction::Update | PolicyAction::Delete => {
-                    if let Some((user_sanction, _)) =
-                        get_sanction(&user.sanctions, vec![Sanctions::FavoriteManagement])
-                    {
-                        let message = Sanctions::FavoriteManagement
-                            .get_forbidden_message(user_sanction.get_forbidden_message());
-
-                        return Some(PolicyResponse::DenyWithMessage(message.to_string()));
-                    }
-                }
-                _ => {}
-            },
-            None => {}
+#[policy]
+impl FavoritePolicy {
+    fn before(user: &User, ability: &str) -> Option<bool> {
+        if matches!(
+            ability,
+            "create" | "update" | "delete" | "update_favorites" | "delete_favorites"
+        ) {
+            if get_sanction(&user.sanctions, &[Sanctions::FavoriteManagement]).is_some() {
+                return Some(false);
+            }
         }
 
         None
     }
 
-    fn authorize(
-        user: Option<&CurrentUser>,
-        action: &PolicyAction,
-        model: Option<&favorite::Model>,
-    ) -> PolicyResponse {
-        match action {
-            PolicyAction::ViewAny => Self::view_any(),
-            PolicyAction::View => Self::view(user, model.expect("Model expected")),
-            PolicyAction::Create => Self::create(user.expect("Unauthenticated")),
-            PolicyAction::Update => Self::update(
-                user.expect("Unauthenticated"),
-                model.expect("Model expected"),
-            ),
-            PolicyAction::Delete => Self::delete(
-                user.expect("Unauthenticated"),
-                model.expect("Model expected"),
-            ),
-        }
-    }
-}
-
-impl FavoritePolicy {
-    fn view_any() -> PolicyResponse {
-        PolicyResponse::Allow
+    pub fn view_any(_user: Option<&User>) -> Access {
+        Access::allow()
     }
 
-    fn view(user: Option<&CurrentUser>, favorite: &favorite::Model) -> PolicyResponse {
+    pub fn view(user: Option<&User>, favorite: &Favorite) -> Access {
         if let Some(user) = user
-            && favorite.user_id == user.user.id
+            && favorite.user_id == user.id
         {
-            return PolicyResponse::Allow;
+            return Access::allow();
         }
 
-        PolicyResponse::DenyAsNotFound
+        Access::deny_as_not_found()
     }
 
-    fn create(user: &CurrentUser) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Verified]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn create(user: &User) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Verified]).await? {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyWithMessage(
-            "Please verify your email to favorite an entity".to_string(),
-        )
+        Ok(Access::deny("Please verify your email to favorite an entity"))
     }
 
-    fn update(user: &CurrentUser, favorite: &favorite::Model) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Verified]);
-
-        if has_role && favorite.user_id == user.user.id {
-            return PolicyResponse::Allow;
+    pub async fn update(user: &User, favorite: &Favorite) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Verified]).await? && favorite.user_id == user.id {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyAsNotFound
+        Ok(Access::deny_as_not_found())
     }
 
-    fn delete(user: &CurrentUser, favorite: &favorite::Model) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Verified]);
-
-        if has_role && favorite.user_id == user.user.id {
-            return PolicyResponse::Allow;
+    pub async fn delete(user: &User, favorite: &Favorite) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Verified]).await? && favorite.user_id == user.id {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyAsNotFound
+        Ok(Access::deny_as_not_found())
+    }
+
+    pub async fn update_favorites(user: &User, owner: &User) -> laravel::Result<Access> {
+        if user.id == owner.id && user.has_any_role([Roles::Verified]).await? {
+            return Ok(Access::allow());
+        }
+
+        Ok(Access::deny_as_not_found())
+    }
+
+    pub async fn delete_favorites(user: &User, owner: &User) -> laravel::Result<Access> {
+        if user.id == owner.id && user.has_any_role([Roles::Verified]).await? {
+            return Ok(Access::allow());
+        }
+
+        Ok(Access::deny_as_not_found())
     }
 }

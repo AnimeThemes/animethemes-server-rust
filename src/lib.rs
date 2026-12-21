@@ -1,32 +1,31 @@
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use loco_rs::Error as LocoError;
-use validator::ValidationErrors;
+#![recursion_limit = "256"]
 
 pub mod actions;
-pub mod app;
-pub mod caches;
-pub mod controllers;
-pub mod data;
-pub mod entities;
+mod app;
+pub mod auth;
+pub mod config;
+mod console;
 pub mod enums;
 pub mod events;
 pub mod features;
 pub mod graphql;
-pub mod initializers;
+pub mod http;
+pub mod jobs;
 pub mod listeners;
-pub mod mail;
-pub mod middlewares;
+pub mod macros;
+pub mod models;
 pub mod policies;
+pub mod providers;
+pub mod routes;
 pub mod rules;
-pub mod scopes;
-pub mod seeds;
-pub mod services;
-pub mod tasks;
-pub mod traits;
-pub mod typesense;
-pub mod views;
-pub mod workers;
+pub mod search;
+#[path = "../database/seeders/mod.rs"]
+pub mod seeders;
+pub mod testing;
+
+pub use app::{configure, create};
+use laravel::http::{IntoResponse, Response, StatusCode};
+use laravel::validation::InvalidInput;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -35,7 +34,7 @@ pub enum AppError {
     #[error("Unauthorized")]
     Unauthorized,
     #[error("Validation")]
-    Validation(ValidationErrors),
+    Validation(#[from] InvalidInput),
     #[error("Forbidden")]
     Forbidden,
     #[error("Not Found")]
@@ -45,15 +44,21 @@ pub enum AppError {
     #[error("Too Many Requests")]
     RateLimitingExceeded,
     #[error("Internal server error")]
-    Database(#[from] sea_orm::DbErr),
+    Database(laravel::Error),
     #[error("Internal server error")]
-    Internal(#[source] anyhow::Error),
+    Internal(laravel::Error),
+}
+
+impl From<laravel::Error> for AppError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Database(error)
+    }
 }
 
 impl AppError {
     pub fn internal<E>(error: E) -> Self
     where
-        E: Into<anyhow::Error>,
+        E: Into<laravel::Error>,
     {
         let error = error.into();
 
@@ -66,40 +71,16 @@ impl AppError {
     }
 }
 
-impl Into<LocoError> for AppError {
-    fn into(self) -> LocoError {
-        match self {
-            AppError::Unauthenticated => LocoError::Unauthorized("Unauthenticated".to_string()),
-            AppError::Unauthorized => LocoError::Unauthorized("Unauthorized".to_string()),
-            AppError::Forbidden => LocoError::Message("Forbidden".to_string()),
-            AppError::ForbiddenWithMessage(message) => LocoError::Message(message),
-            AppError::NotFound => LocoError::NotFound,
-            AppError::Validation(errors) => LocoError::BadRequest(errors.to_string()),
-            AppError::RateLimitingExceeded => LocoError::Message("Too Many Requests".to_string()),
-            AppError::Database(error) => LocoError::DB(error),
-            AppError::Internal(_) => LocoError::InternalServerError,
-        }
-    }
-}
-
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         match self {
-            AppError::Unauthenticated => {
-                (StatusCode::UNAUTHORIZED, "Unauthenticated").into_response()
-            }
+            AppError::Unauthenticated => (StatusCode::UNAUTHORIZED, "Unauthenticated").into_response(),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized").into_response(),
             AppError::Forbidden => (StatusCode::FORBIDDEN, "Forbidden").into_response(),
-            AppError::ForbiddenWithMessage(message) => {
-                (StatusCode::FORBIDDEN, message).into_response()
-            }
+            AppError::ForbiddenWithMessage(message) => (StatusCode::FORBIDDEN, message).into_response(),
             AppError::NotFound => (StatusCode::NOT_FOUND, "Not Found").into_response(),
-            AppError::Validation(_) => {
-                (StatusCode::UNPROCESSABLE_ENTITY, "Validation error").into_response()
-            }
-            AppError::RateLimitingExceeded => {
-                (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response()
-            }
+            AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "Validation error").into_response(),
+            AppError::RateLimitingExceeded => (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response(),
             AppError::Database(error) => {
                 tracing::error!(error = ?error, "database error");
 

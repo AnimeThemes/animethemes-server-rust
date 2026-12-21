@@ -1,11 +1,11 @@
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
-use crate::entities::content::theme_staff;
 use crate::graphql::loaders::content::global::artist::ArtistLoader;
 use crate::graphql::loaders::content::global::theme::ThemeLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::artist::Artist;
 use crate::graphql::types::content::theme::Theme;
+use crate::models::content::ThemeStaff as ThemeStaffModel;
 
 /// Represents the link between a theme and an artist.
 #[derive(SimpleObject)]
@@ -28,30 +28,24 @@ pub struct ThemeStaff {
 #[ComplexObject]
 impl ThemeStaff {
     async fn artist(&self, ctx: &Context<'_>) -> Result<Artist> {
-        let loader = ctx.data_unchecked::<DataLoader<ArtistLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ArtistLoader>>();
 
-        let model = loader
-            .load_one(self.artist_id)
-            .await?
-            .ok_or("Artist not found")?;
+        let model = loader.load_one(self.artist_id).await?.ok_or("Artist not found")?;
 
         Ok(model.into())
     }
 
     async fn theme(&self, ctx: &Context<'_>) -> Result<Theme> {
-        let loader = ctx.data_unchecked::<DataLoader<ThemeLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ThemeLoader>>();
 
-        let model = loader
-            .load_one(self.theme_id)
-            .await?
-            .ok_or("Theme not found")?;
+        let model = loader.load_one(self.theme_id).await?.ok_or("Theme not found")?;
 
         Ok(model.into())
     }
 }
 
-impl From<theme_staff::Model> for ThemeStaff {
-    fn from(model: theme_staff::Model) -> Self {
+impl From<ThemeStaffModel> for ThemeStaff {
+    fn from(model: ThemeStaffModel) -> Self {
         Self {
             id: model.id,
             artist_id: model.artist_id,

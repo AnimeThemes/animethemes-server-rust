@@ -1,28 +1,69 @@
 use async_graphql::Enum;
-use sea_orm::entity::prelude::*;
+use laravel::db::{Decode, Nullable, Row, Value};
+use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
+use crate::impl_enum_project;
 
-#[derive(Enum, Debug, Copy, Clone, Eq, EnumIter, PartialEq, DeriveActiveEnum)]
-#[sea_orm(rs_type = "i32", db_type = "Integer")]
+#[derive(Enum, Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[repr(i32)]
 pub enum AnimeFormat {
-    #[sea_orm(num_value = 0)]
-    TV,
+    TV = 0,
+    TVShort = 1,
+    OVA = 2,
+    Movie = 3,
+    Special = 4,
+    ONA = 5,
+}
 
-    #[sea_orm(num_value = 1)]
-    TVShort,
+impl_enum_project!(AnimeFormat, TV, TVShort, OVA, Movie, Special, ONA,);
 
-    #[sea_orm(num_value = 2)]
-    OVA,
+impl Decode for AnimeFormat {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
+        match i32::decode(row, index)? {
+            0 => Ok(Self::TV),
+            1 => Ok(Self::TVShort),
+            2 => Ok(Self::OVA),
+            3 => Ok(Self::Movie),
+            4 => Ok(Self::Special),
+            5 => Ok(Self::ONA),
+            value => Err(laravel::Error::msg(format!("Invalid AnimeFormat: {value}"))),
+        }
+    }
+}
 
-    #[sea_orm(num_value = 3)]
-    Movie,
+impl TryFrom<i32> for AnimeFormat {
+    type Error = i32;
 
-    #[sea_orm(num_value = 4)]
-    Special,
+    fn try_from(value: i32) -> std::result::Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::TV),
+            1 => Ok(Self::TVShort),
+            2 => Ok(Self::OVA),
+            3 => Ok(Self::Movie),
+            4 => Ok(Self::Special),
+            5 => Ok(Self::ONA),
+            _ => Err(value),
+        }
+    }
+}
 
-    #[sea_orm(num_value = 5)]
-    ONA,
+impl From<AnimeFormat> for Value<'_> {
+    fn from(value: AnimeFormat) -> Self {
+        Value::Integer(Some(value as i32))
+    }
+}
+
+impl From<&AnimeFormat> for Value<'_> {
+    fn from(value: &AnimeFormat) -> Self {
+        (*value).into()
+    }
+}
+
+impl Nullable for AnimeFormat {
+    fn null() -> Value<'static> {
+        Value::Integer(None)
+    }
 }
 
 impl LocalizedEnum for AnimeFormat {

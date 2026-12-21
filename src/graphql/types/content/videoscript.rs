@@ -1,6 +1,6 @@
 use async_graphql::SimpleObject;
 
-use crate::entities::content::videoscript;
+use crate::models::content::VideoScript as VideoScriptModel;
 
 /// Represents an encoding script used to produce a video.
 ///
@@ -15,12 +15,12 @@ pub struct VideoScript {
     pub link: String,
 }
 
-impl From<videoscript::Model> for VideoScript {
-    fn from(model: videoscript::Model) -> Self {
+impl From<VideoScriptModel> for VideoScript {
+    fn from(model: VideoScriptModel) -> Self {
         Self {
             id: model.id,
             path: model.path.clone(),
-            link: model.link(),
+            link: model.link().ok().unwrap_or_default(),
         }
     }
 }

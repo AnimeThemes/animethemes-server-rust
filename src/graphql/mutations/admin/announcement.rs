@@ -1,16 +1,12 @@
-use async_graphql::{Context, Error, Object, Result, ResultExt};
-use loco_rs::app::AppContext;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use async_graphql::{Context, Object, Result, ResultExt};
+use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
-use crate::actions::entities::admin::announcement::{
-    SaveAnnouncementAction, SaveAnnouncementInput,
-};
-use crate::entities::admin::announcement;
+use crate::actions::entities::admin::announcement::{SaveAnnouncementAction, SaveAnnouncementInput};
 use crate::graphql::types::admin::announcement::Announcement;
-use crate::middlewares::current_user::CurrentUser;
+use crate::models::admin::Announcement as AnnouncementModel;
+use crate::models::auth::User;
 use crate::policies::admin::announcement::AnnouncementPolicy;
-use crate::policies::{Policy, PolicyAction};
 
 #[derive(Default)]
 pub struct AnnouncementMutation;
@@ -24,59 +20,61 @@ impl AnnouncementMutation {
         input: SaveAnnouncementInput,
     ) -> Result<Announcement> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
+            .extend()?;
 
         let model = if let Some(id) = id {
             Some(
-                announcement::Entity::find_by_id(id)
-                    .one(db)
+                AnnouncementModel::query()
+                    .find(id)
                     .await?
-                    .ok_or_else(|| Error::from(AppError::NotFound))?,
+                    .ok_or(AppError::NotFound)
+                    .extend()?,
             )
         } else {
             None
         };
 
         if let Some(announcement) = &model {
-            AnnouncementPolicy::check(Some(user), PolicyAction::Update, Some(announcement))
-                .authorize()
+            user.authorize(AnnouncementPolicy::update, &announcement)
+                .await
+                .map_err(AppError::from)
                 .extend()?;
         } else {
-            AnnouncementPolicy::check(Some(user), PolicyAction::Create, None)
-                .authorize()
+            user.authorize(AnnouncementPolicy::create, ())
+                .await
+                .map_err(AppError::from)
                 .extend()?;
         }
 
-        let announcement =
-            SaveAnnouncementAction::save(ctx.data_unchecked::<AppContext>(), model, input, &user)
-                .await
-                .extend()?;
+        let announcement = SaveAnnouncementAction::save(model, input, &user).await.extend()?;
 
         Ok(announcement.into())
     }
 
     async fn delete_announcement(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let announcement = announcement::Entity::find_by_id(id)
-            .one(db)
+            .data::<Auth<User>>()?
+            .user()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
-
-        AnnouncementPolicy::check(Some(user), PolicyAction::Delete, Some(&announcement))
-            .authorize()
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        SaveAnnouncementAction::delete(ctx.data_unchecked::<AppContext>(), announcement, &user)
+        let announcement = AnnouncementModel::query()
+            .find(id)
+            .await?
+            .ok_or(AppError::NotFound)
+            .extend()?;
+
+        user.authorize(AnnouncementPolicy::delete, &announcement)
             .await
+            .map_err(AppError::from)
             .extend()?;
+
+        SaveAnnouncementAction::delete(announcement, &user).await.extend()?;
 
         Ok(true)
     }

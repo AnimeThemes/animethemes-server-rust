@@ -1,5 +1,6 @@
 use async_graphql::connection::{ConnectionNameType, EdgeNameType};
 use async_graphql::{ComplexObject, OutputType, Result, SimpleObject};
+use laravel::time::Timestamp;
 
 use crate::graphql::utils::format_datetime;
 
@@ -7,29 +8,23 @@ use crate::graphql::utils::format_datetime;
 #[graphql(complex)]
 pub struct ImageableEdgeFields {
     /// Used to sort the images
-    pub depth: i32,
+    pub depth: i64,
 
     #[graphql(skip)]
-    pub created_at: time::OffsetDateTime,
+    pub created_at: Timestamp,
     #[graphql(skip)]
-    pub updated_at: time::OffsetDateTime,
+    pub updated_at: Timestamp,
 }
 
 #[ComplexObject]
 impl ImageableEdgeFields {
     /// The date that the resource was created
-    async fn created_at(
-        &self,
-        #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
-    ) -> Result<String> {
+    async fn created_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
         format_datetime(&self.created_at, &format)
     }
 
     /// The date that the resource was updated
-    async fn updated_at(
-        &self,
-        #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
-    ) -> Result<String> {
+    async fn updated_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
         format_datetime(&self.updated_at, &format)
     }
 }

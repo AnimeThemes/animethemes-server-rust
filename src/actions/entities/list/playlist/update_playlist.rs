@@ -1,70 +1,48 @@
-use async_graphql::{InputObject, MaybeUndefined};
-use loco_rs::app::AppContext;
-use sea_orm::ActiveModelTrait;
-use sea_orm::ActiveValue::Set;
-use validator::Validate;
+use async_graphql::InputObject;
+use laravel::validation::Validate;
 
-use crate::actions::entities::{nullable_string, optional, optional_string};
-use crate::entities::list::playlist;
-use crate::enums::list::playlistvisibility::PlaylistVisibility;
-use crate::events::list::playlist_updated::PlaylistUpdated;
-use crate::middlewares::current_user::CurrentUser;
-use crate::rules::*;
-use crate::{AppError, events};
+use crate::AppError;
+use crate::actions::entities::BuilderExt;
+use crate::enums::list::PlaylistVisibility;
+use crate::graphql::types::Sometimes;
+use crate::models::auth::User;
+use crate::models::list::Playlist;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "UpdatePlaylistInput")]
 pub struct UpdatePlaylistActionParameters {
-    #[validate(length(
-        min = 1,
-        max = 192,
-        message = "The name must be between 1 and 192 characters."
-    ))]
+    #[validate(max_length(192))]
     pub name: Option<String>,
 
     pub visibility: Option<PlaylistVisibility>,
 
-    #[validate(custom(
-        function = "string::validate_length::<1, 1000>",
-        message = "The description must be between 1 and 1000 characters."
-    ))]
-    pub description: MaybeUndefined<String>,
+    #[validate(min_length(1), max_length(1000))]
+    pub description: Sometimes<Option<String>>,
 }
 
 pub struct UpdatePlaylistAction;
 
 impl UpdatePlaylistAction {
     pub async fn update(
-        ctx: &AppContext,
-        playlist: playlist::Model,
-        params: UpdatePlaylistActionParameters,
-        user: &CurrentUser,
-    ) -> Result<playlist::Model, AppError> {
-        if let Err(errors) = params.validate() {
-            return Err(AppError::Validation(errors));
+        mut playlist: Playlist,
+        input: UpdatePlaylistActionParameters,
+        _user: &User,
+    ) -> Result<Playlist, AppError> {
+        input.validate().await?;
+
+        let mut update = playlist.update();
+
+        if let Some(name) = input.name {
+            update = update.name(name);
         }
 
-        let old_playlist = playlist.clone();
+        if let Some(visibility) = input.visibility {
+            update = update.visibility(visibility);
+        }
 
-        let playlist = playlist::ActiveModel {
-            id: Set(playlist.id),
-            name: optional_string(params.name),
-            description: nullable_string(params.description),
-            visibility: optional(params.visibility),
-            ..Default::default()
-        };
+        update = update.when_defined(input.description, |b, v| b.description(v));
 
-        let playlist = playlist.update(&ctx.db).await?;
-
-        events::dispatch(
-            ctx,
-            PlaylistUpdated {
-                old_playlist: old_playlist,
-                new_playlist: playlist.clone(),
-                user: Some(user.clone()),
-            },
-        )
-        .await;
+        update.await?;
 
         Ok(playlist)
     }

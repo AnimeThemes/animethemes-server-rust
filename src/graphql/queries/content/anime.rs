@@ -1,21 +1,17 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
 use async_graphql::{Context, InputObject, Object, Result, ResultExt};
-use sea_orm::{
-    ColumnTrait, DatabaseConnection, EntityTrait, JoinType, Order, QueryFilter, QuerySelect,
-};
-use validator::{ValidationError, ValidationErrors};
+use laravel::db::Direction;
+use laravel::model::Relation;
+use laravel::validation::Validate;
 
 use crate::AppError;
-use crate::entities::content::{anime, resource};
-use crate::enums::content::animeformat::AnimeFormat;
-use crate::enums::content::animeseason::AnimeSeason;
-use crate::enums::content::resourcesite::ResourceSite;
+use crate::enums::content::{AnimeFormat, AnimeSeason, ResourceSite};
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::content::anime_sort::AnimeSort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
 use crate::graphql::types::content::anime::Anime;
-use crate::scopes::without_trashed;
+use crate::models::content::{Anime as AnimeModel, Resource};
 
 #[derive(InputObject, Default)]
 pub struct AnimeFilterInput {
@@ -34,14 +30,8 @@ pub struct AnimeQuery;
 
 #[Object]
 impl AnimeQuery {
-    async fn anime(&self, ctx: &Context<'_>, slug: String) -> Result<Option<Anime>> {
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let anime = anime::Entity::find()
-            .filter(without_trashed::<anime::Entity>())
-            .filter(anime::Column::Slug.eq(slug))
-            .one(db)
-            .await?;
+    async fn anime(&self, _ctx: &Context<'_>, slug: String) -> Result<Option<Anime>> {
+        let anime = AnimeModel::query().filter(AnimeModel::slug.eq(slug)).first().await?;
 
         Ok(anime.map(Into::into))
     }
@@ -54,36 +44,18 @@ impl AnimeQuery {
         sort: Option<Vec<AnimeSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Anime, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).extend()?;
+            pagination.validate(ctx).await.extend()?;
         }
-
-        let mut query = anime::Entity::find().filter(without_trashed::<anime::Entity>());
 
         let filter = filter.unwrap_or_default();
 
-        if let Some(title_like) = filter.title_like {
-            query = query.filter(anime::Column::Title.like(title_like))
-        }
-
-        if let Some(season) = filter.season {
-            query = query.filter(anime::Column::Season.eq(season))
-        }
-
-        if let Some(year) = filter.year {
-            query = query.filter(anime::Column::Year.eq(year))
-        }
-
-        if let Some(format) = filter.format {
-            query = query.filter(anime::Column::Format.eq(format))
-        }
-
-        if let Some(animeyear_season) = filter.animeyear_season {
-            query = query.filter(anime::Column::Season.eq(animeyear_season));
-        }
-
-        if let Some(animeyear_year) = filter.animeyear_year {
-            query = query.filter(anime::Column::Year.eq(animeyear_year))
-        }
+        let query = AnimeModel::query()
+            .filter(filter.title_like.map(|v| AnimeModel::title.like(v)))
+            .filter(filter.season.map(|v| AnimeModel::season.eq(v)))
+            .filter(filter.year.map(|v| AnimeModel::year.eq(v)))
+            .filter(filter.format.map(|v| AnimeModel::format.eq(v)))
+            .filter(filter.animeyear_season.map(|v| AnimeModel::season.eq(v)))
+            .filter(filter.animeyear_year.map(|v| AnimeModel::year.eq(v)));
 
         let mut cursor_sorts = sort
             .as_deref()
@@ -92,13 +64,16 @@ impl AnimeQuery {
             .filter_map(AnimeSort::cursor_sort)
             .collect::<Vec<_>>();
 
-        if !cursor_sorts
-            .iter()
-            .any(|sort| matches!(&sort.key, CursorSortKey::Column(anime::Column::Id)))
-        {
+        if !cursor_sorts.iter().any(|sort| {
+            matches!(
+                &sort.key,
+                CursorSortKey::Column(column)
+                    if *column == AnimeModel::id.name()
+            )
+        }) {
             cursor_sorts.push(CursorSort {
-                key: CursorSortKey::Column(anime::Column::Id),
-                order: Order::Asc,
+                key: CursorSortKey::Column(AnimeModel::id.name()),
+                order: Direction::Asc,
             });
         }
 
@@ -108,60 +83,52 @@ impl AnimeQuery {
     /// Filter anime by its external id on given site
     pub async fn filter_anime_by_external_site(
         &self,
-        ctx: &Context<'_>,
+        _ctx: &Context<'_>,
         site: ResourceSite,
         id: Option<Vec<u64>>,
         link: Option<String>,
     ) -> Result<Vec<Anime>> {
-        let mut errors = ValidationErrors::new();
+        let input = FilterAnimeByExternalSiteInput {
+            id,
+            link: link.filter(|s| !s.trim().is_empty()),
+        };
 
-        let has_id = id.as_ref().is_some_and(|ids| !ids.is_empty());
-        let has_link = link.as_ref().is_some_and(|link| !link.trim().is_empty());
+        input.validate().await.map_err(AppError::from).extend()?;
 
-        if !has_id && !has_link {
-            let error = ValidationError::new("required")
-                .with_message("Either 'id' or 'link' must be provided".into());
+        let FilterAnimeByExternalSiteInput { id, link } = input;
 
-            errors.add("id", error.clone());
-            errors.add("link", error);
-        }
-
-        if id.as_ref().is_some_and(|ids| ids.len() > 100) {
-            errors.add(
-                "id",
-                ValidationError::new("max_length")
-                    .with_message("'Id' must contain at most 100 entries".into()),
-            );
-        }
-
-        if !errors.is_empty() {
-            return Err(AppError::Validation(errors)).extend()?;
-        }
-
-        let mut query = anime::Entity::find()
-            .filter(without_trashed::<anime::Entity>())
-            .join(
-                JoinType::InnerJoin,
-                anime::Entity::belongs_to(resource::Entity)
-                    .from(anime::Column::Id)
-                    .to(resource::Column::ResourceableId)
-                    .into(),
-            )
-            .filter(resource::Column::ResourceableType.eq(resource::ResourceableType::Anime))
-            .filter(resource::Column::Site.eq(site))
-            .distinct();
+        let mut condition = Resource::site.eq(site);
 
         if let Some(ids) = id {
-            query = query.filter(resource::Column::ExternalId.is_in(ids));
+            condition &= Resource::external_id.is_in(ids);
         }
 
         if let Some(link) = link {
-            query = query.filter(resource::Column::Link.eq(link));
+            condition &= Resource::link.eq(link);
         }
 
-        let db = ctx.data::<DatabaseConnection>()?;
-        let models = query.all(db).await?;
+        let models = AnimeModel::query()
+            .filter(AnimeModel::resources.exists_where(condition))
+            .get()
+            .await?;
 
         Ok(models.into_iter().map(Anime::from).collect())
     }
+}
+
+#[derive(Validate)]
+struct FilterAnimeByExternalSiteInput {
+    #[validate(
+        required_without(link)
+            .message("Either 'id' or 'link' must be provided"),
+        max_items(100)
+            .message("'Id' must contain at most 100 entries")
+    )]
+    id: Option<Vec<u64>>,
+
+    #[validate(
+        required_without(id)
+            .message("Either 'id' or 'link' must be provided")
+    )]
+    link: Option<String>,
 }

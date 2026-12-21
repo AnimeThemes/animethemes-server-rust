@@ -1,10 +1,10 @@
-use async_graphql::{Context, Error, Object, Result, ResultExt};
-use loco_rs::app::AppContext;
+use async_graphql::{Context, Object, Result, ResultExt};
+use laravel::auth::Auth;
 
 use crate::AppError;
 use crate::actions::entities::user::rating::{RateEntryActionParameters, RatingAction};
 use crate::graphql::types::user::rating::Rating;
-use crate::middlewares::current_user::CurrentUser;
+use crate::models::auth::User;
 
 #[derive(Default)]
 pub struct RatingMutation;
@@ -19,18 +19,17 @@ impl RatingMutation {
         input: RateEntryActionParameters,
     ) -> Result<Option<Rating>> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let model = RatingAction::rate_entry(
-            ctx.data_unchecked::<AppContext>(),
-            RateEntryActionParameters {
-                entry_id,
-                score: input.score,
-                user_id: user.user.clone().id,
-            },
-        )
+        let model = RatingAction::rate_entry(RateEntryActionParameters {
+            entry_id,
+            score: input.score,
+            user_id: user.id,
+        })
         .await
         .extend()?;
 
@@ -40,13 +39,13 @@ impl RatingMutation {
     /// Clear the ratings for the authenticated user.
     async fn clear_ratings(&self, ctx: &Context<'_>) -> Result<bool> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        RatingAction::delete_all(ctx.data_unchecked::<AppContext>(), user.user.id)
-            .await
-            .extend()?;
+        RatingAction::delete_all(user.id).await.extend()?;
 
         Ok(true)
     }

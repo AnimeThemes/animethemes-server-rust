@@ -1,6 +1,6 @@
 use async_graphql::SimpleObject;
 
-use crate::entities::content::synonym;
+use crate::models::content::{DraftSynonym as DraftSynonymModel, Synonym as SynonymModel};
 
 /// Represents an alternate title or common abbreviation for an entity.
 ///
@@ -15,8 +15,25 @@ pub struct Synonym {
     pub text: String,
 }
 
-impl From<synonym::Model> for Synonym {
-    fn from(model: synonym::Model) -> Self {
+impl From<SynonymModel> for Synonym {
+    fn from(model: SynonymModel) -> Self {
+        Self {
+            id: model.id,
+            language: model.language,
+            text: model.text,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftSynonym {
+    pub id: u64,
+    pub language: Option<String>,
+    pub text: Option<String>,
+}
+
+impl From<DraftSynonymModel> for DraftSynonym {
+    fn from(model: DraftSynonymModel) -> Self {
         Self {
             id: model.id,
             language: model.language,

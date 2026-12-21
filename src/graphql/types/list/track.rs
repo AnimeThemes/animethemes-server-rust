@@ -1,14 +1,14 @@
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Error, Result, SimpleObject};
 
 use crate::AppError;
-use crate::entities::list::track;
 use crate::graphql::loaders::content::global::entry::EntryLoader;
 use crate::graphql::loaders::content::global::playlist::PlaylistLoader;
 use crate::graphql::loaders::content::global::video::VideoLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::entry::Entry;
 use crate::graphql::types::content::video::Video;
 use crate::graphql::types::list::playlist::Playlist;
+use crate::models::list::Track;
 
 /// Represents an entry in a playlist.
 ///
@@ -28,13 +28,13 @@ pub struct PlaylistTrack {
     #[graphql(skip)]
     pub video_id: u64,
     /// The position of the playlist track within the playlist
-    pub position: i32,
+    pub position: i64,
 }
 
 #[ComplexObject]
 impl PlaylistTrack {
     async fn playlist(&self, ctx: &Context<'_>) -> Result<Playlist> {
-        let loader = ctx.data_unchecked::<DataLoader<PlaylistLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<PlaylistLoader>>();
 
         Ok(loader
             .load_one(self.playlist_id)
@@ -44,7 +44,7 @@ impl PlaylistTrack {
     }
 
     async fn entry(&self, ctx: &Context<'_>) -> Result<Entry> {
-        let loader = ctx.data_unchecked::<DataLoader<EntryLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<EntryLoader>>();
 
         Ok(loader
             .load_one(self.entry_id)
@@ -54,7 +54,7 @@ impl PlaylistTrack {
     }
 
     async fn video(&self, ctx: &Context<'_>) -> Result<Video> {
-        let loader = ctx.data_unchecked::<DataLoader<VideoLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<VideoLoader>>();
 
         Ok(loader
             .load_one(self.video_id)
@@ -64,8 +64,8 @@ impl PlaylistTrack {
     }
 }
 
-impl From<track::Model> for PlaylistTrack {
-    fn from(model: track::Model) -> Self {
+impl From<Track> for PlaylistTrack {
+    fn from(model: Track) -> Self {
         Self {
             hashid: model.hashid.unwrap(),
             _id: model.id,

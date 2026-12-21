@@ -1,16 +1,12 @@
-use std::vec;
+use async_graphql::{Context, Error, InputObject, Object, ObjectType, Result, ResultExt};
+use laravel::pagination::Paginator;
+use laravel::search::{Query as SearchBuilder, Searchable};
+use serde_json::json;
 
-use async_graphql::{Context, InputObject, Object, ObjectType, Result, ResultExt};
-use sea_orm::{ActiveEnum, DatabaseConnection, EntityTrait, ModelTrait, QueryFilter};
-
-use crate::entities::content::{anime, artist, series, song, studio, theme, video};
-use crate::entities::list::playlist;
-use crate::enums::content::animeformat::AnimeFormat;
-use crate::enums::content::animeseason::AnimeSeason;
-use crate::enums::content::themetype::ThemeType;
+use crate::enums::content::{AnimeFormat, AnimeSeason, ThemeType};
 use crate::graphql::enums::search_sort::{
-    SearchAnimeSort, SearchArtistSort, SearchPlaylistSort, SearchSeriesSort, SearchSort,
-    SearchStudioSort, SearchThemeSort,
+    SearchAnimeSort, SearchArtistSort, SearchPlaylistSort, SearchSeriesSort, SearchSort, SearchStudioSort,
+    SearchThemeSort,
 };
 use crate::graphql::inputs::pagination_input::PaginationInput;
 use crate::graphql::types::content::anime::Anime;
@@ -19,21 +15,84 @@ use crate::graphql::types::content::series::Series;
 use crate::graphql::types::content::song::Song;
 use crate::graphql::types::content::studio::Studio;
 use crate::graphql::types::content::theme::Theme;
+use crate::graphql::types::content::themegroup::ThemeGroup;
 use crate::graphql::types::content::video::Video;
 use crate::graphql::types::list::playlist::Playlist;
 use crate::graphql::types::{OffsetPageInfo, OffsetPagination};
-use crate::initializers::typesense::TypesenseClient;
-use crate::scopes::list::playlist::public_playlists;
-use crate::typesense::search::{
-    OffsetPageInfo as OffsetPageInfoTypesense, search_anime, search_artists, search_playlists,
-    search_series, search_songs, search_studios, search_themes, search_videos,
+use crate::models::content::{
+    Anime as AnimeModel, Artist as ArtistModel, Series as SeriesModel, Song as SongModel, Studio as StudioModel,
+    Theme as ThemeModel, ThemeGroup as ThemeGroupModel, Video as VideoModel,
 };
+use crate::models::list::Playlist as PlaylistModel;
 
 pub struct Search {
     term: String,
     first: i32,
     page: i32,
 }
+
+impl Search {
+    async fn paginate<M, T>(
+        &self,
+        query: SearchBuilder<M>,
+        filter_by: Option<String>,
+        sort_by: Vec<String>,
+    ) -> Result<OffsetPagination<T>>
+    where
+        M: Searchable,
+        T: ObjectType + From<M>,
+    {
+        let mut options = json!({});
+
+        if let Some(filter) = filter_by {
+            if filter.contains('*') {
+                options["max_filter_by_candidates"] = json!(1000);
+            }
+
+            options["filter_by"] = json!(filter);
+        }
+
+        if !sort_by.is_empty() {
+            options["sort_by"] = json!(sort_by.join(","));
+        }
+
+        let query = query.options(options);
+
+        let paginator = query
+            .paginate(self.first as u64)
+            .page(self.page as u64)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "Search failed");
+                Error::new("Search failed")
+            })?;
+
+        convert_type(paginator)
+    }
+}
+
+fn sort_keys<S: SearchSort>(sort: Option<Vec<S>>) -> Vec<String> {
+    sort.unwrap_or_default()
+        .into_iter()
+        .map(|sort| sort.sort_key().to_string())
+        .collect()
+}
+
+// Prefix filters are Typesense expressions. Reject filter syntax from user input.
+fn prefix_filter(field: &str, prefix: &str) -> Result<String> {
+    if prefix.is_empty()
+        || !prefix
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+    {
+        return Err(Error::new("Invalid search prefix"));
+    }
+
+    Ok(format!("{field}:={prefix}*"))
+}
+
+// The numeric enum casts below assume the Rust discriminants match the
+// integer values already stored in the Typesense index.
 
 #[derive(InputObject, Default)]
 struct SearchAnimeFilterInput {
@@ -44,15 +103,15 @@ struct SearchAnimeFilterInput {
 }
 
 impl SearchAnimeFilterInput {
-    pub fn to_typesense_filter(&self) -> Option<String> {
+    pub fn to_typesense_filter(&self) -> Result<Option<String>> {
         let mut filters = Vec::new();
 
         if let Some(title_prefix) = &self.title_romaji_prefix {
-            filters.push(format!("title:={}*", title_prefix));
+            filters.push(prefix_filter("title", title_prefix)?);
         }
 
         if let Some(season) = self.season {
-            filters.push(format!("season:={}", season.to_value()));
+            filters.push(format!("season:={}", season as i32));
         }
 
         if let Some(year) = self.year {
@@ -60,10 +119,10 @@ impl SearchAnimeFilterInput {
         }
 
         if let Some(format) = self.format {
-            filters.push(format!("format:={}", format.to_value()));
+            filters.push(format!("format:={}", format as i32));
         }
 
-        (!filters.is_empty()).then(|| filters.join(" && "))
+        Ok((!filters.is_empty()).then(|| filters.join(" && ")))
     }
 }
 
@@ -73,14 +132,14 @@ struct SearchArtistFilterInput {
 }
 
 impl SearchArtistFilterInput {
-    pub fn to_typesense_filter(&self) -> Option<String> {
+    pub fn to_typesense_filter(&self) -> Result<Option<String>> {
         let mut filters = Vec::new();
 
         if let Some(name_main_prefix) = &self.name_main_prefix {
-            filters.push(format!("name:={}*", name_main_prefix));
+            filters.push(prefix_filter("name", name_main_prefix)?);
         }
 
-        (!filters.is_empty()).then(|| filters.join(" && "))
+        Ok((!filters.is_empty()).then(|| filters.join(" && ")))
     }
 }
 
@@ -90,14 +149,14 @@ struct SearchSeriesFilterInput {
 }
 
 impl SearchSeriesFilterInput {
-    pub fn to_typesense_filter(&self) -> Option<String> {
+    pub fn to_typesense_filter(&self) -> Result<Option<String>> {
         let mut filters = Vec::new();
 
         if let Some(title_romaji_prefix) = &self.title_romaji_prefix {
-            filters.push(format!("title:={}*", title_romaji_prefix));
+            filters.push(prefix_filter("title", title_romaji_prefix)?);
         }
 
-        (!filters.is_empty()).then(|| filters.join(" && "))
+        Ok((!filters.is_empty()).then(|| filters.join(" && ")))
     }
 }
 
@@ -107,14 +166,14 @@ struct SearchStudioFilterInput {
 }
 
 impl SearchStudioFilterInput {
-    pub fn to_typesense_filter(&self) -> Option<String> {
+    pub fn to_typesense_filter(&self) -> Result<Option<String>> {
         let mut filters = Vec::new();
 
         if let Some(name_prefix) = &self.name_prefix {
-            filters.push(format!("name:={}*", name_prefix));
+            filters.push(prefix_filter("name", name_prefix)?);
         }
 
-        (!filters.is_empty()).then(|| filters.join(" && "))
+        Ok((!filters.is_empty()).then(|| filters.join(" && ")))
     }
 }
 
@@ -125,269 +184,126 @@ struct SearchThemeFilterInput {
 }
 
 impl SearchThemeFilterInput {
-    pub fn to_typesense_filter(&self) -> Option<String> {
+    pub fn to_typesense_filter(&self) -> Result<Option<String>> {
         let mut filters = Vec::new();
 
         if let Some(song_title_romaji_prefix) = &self.song_title_romaji_prefix {
-            filters.push(format!("song_title:={}*", song_title_romaji_prefix));
+            filters.push(prefix_filter("song_title", song_title_romaji_prefix)?);
         }
 
         if let Some(r#type) = &self.r#type {
-            filters.push(format!("type:{}", r#type.to_value()));
+            filters.push(format!("type:{}", *r#type as i32));
         }
 
-        (!filters.is_empty()).then(|| filters.join(" && "))
+        Ok((!filters.is_empty()).then(|| filters.join(" && ")))
     }
 }
 
 /// Returns a listing of resources that match a given search term.
 #[Object]
 impl Search {
-    /// The anime results of the search
+    /// The anime results of the search.
     async fn anime(
         &self,
-        ctx: &Context<'_>,
         filter: Option<SearchAnimeFilterInput>,
         sort: Option<Vec<SearchAnimeSort>>,
     ) -> Result<OffsetPagination<Anime>> {
-        let db = ctx.data::<DatabaseConnection>()?;
+        let filter_by = filter
+            .as_ref()
+            .map(|filter| filter.to_typesense_filter())
+            .transpose()?
+            .flatten();
 
-        let typesense = ctx.data::<TypesenseClient>()?;
-
-        let sort_by = sort
-            .map(|s| {
-                s.into_iter()
-                    .map(|s| s.sort_key().to_string())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        let result = search_anime(
-            db,
-            typesense,
-            anime::Entity::find(),
-            self.term.clone(),
-            self.first,
-            self.page,
-            filter.as_ref().and_then(|f| f.to_typesense_filter()),
-            sort_by,
-        )
-        .await?;
-
-        Ok(convert_type(result.data, result.page_info))
+        self.paginate(AnimeModel::search(self.term.as_str()), filter_by, sort_keys(sort))
+            .await
     }
 
-    /// The artist results of the search
+    /// The artists results of the search.
     async fn artists(
         &self,
-        ctx: &Context<'_>,
         filter: Option<SearchArtistFilterInput>,
         sort: Option<Vec<SearchArtistSort>>,
     ) -> Result<OffsetPagination<Artist>> {
-        let db = ctx.data::<DatabaseConnection>()?;
+        let filter_by = filter
+            .as_ref()
+            .map(|filter| filter.to_typesense_filter())
+            .transpose()?
+            .flatten();
 
-        let typesense = ctx.data::<TypesenseClient>()?;
-
-        let sort_by = sort
-            .map(|s| {
-                s.into_iter()
-                    .map(|s| s.sort_key().to_string())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        let result = search_artists(
-            db,
-            typesense,
-            artist::Entity::find(),
-            self.term.clone(),
-            self.first,
-            self.page,
-            filter.as_ref().and_then(|f| f.to_typesense_filter()),
-            sort_by,
-        )
-        .await?;
-
-        Ok(convert_type(result.data, result.page_info))
+        self.paginate(ArtistModel::search(self.term.as_str()), filter_by, sort_keys(sort))
+            .await
     }
 
-    /// The theme results of the search
+    /// The themes results of the search.
     async fn themes(
         &self,
-        ctx: &Context<'_>,
         filter: Option<SearchThemeFilterInput>,
         sort: Option<Vec<SearchThemeSort>>,
     ) -> Result<OffsetPagination<Theme>> {
-        let db = ctx.data::<DatabaseConnection>()?;
+        let filter_by = filter
+            .as_ref()
+            .map(|filter| filter.to_typesense_filter())
+            .transpose()?
+            .flatten();
 
-        let typesense = ctx.data::<TypesenseClient>()?;
-
-        let sort_by = sort
-            .map(|s| {
-                s.into_iter()
-                    .map(|s| s.sort_key().to_string())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        let result = search_themes(
-            db,
-            typesense,
-            theme::Entity::find(),
-            self.term.clone(),
-            self.first,
-            self.page,
-            filter.as_ref().and_then(|f| f.to_typesense_filter()),
-            sort_by,
-        )
-        .await?;
-
-        Ok(convert_type(result.data, result.page_info))
+        self.paginate(ThemeModel::search(self.term.as_str()), filter_by, sort_keys(sort))
+            .await
     }
 
-    /// The playlist results of the search
-    async fn playlists(
-        &self,
-        ctx: &Context<'_>,
-        sort: Option<Vec<SearchPlaylistSort>>,
-    ) -> Result<OffsetPagination<Playlist>> {
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let typesense = ctx.data::<TypesenseClient>()?;
-
-        let sort_by = sort
-            .map(|s| {
-                s.into_iter()
-                    .map(|s| s.sort_key().to_string())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        let builder = playlist::Entity::find().filter(public_playlists());
-
-        let result = search_playlists(
-            db,
-            typesense,
-            builder,
-            self.term.clone(),
-            self.first,
-            self.page,
-            None,
-            sort_by,
-        )
-        .await?;
-
-        Ok(convert_type(result.data, result.page_info))
+    /// The playlists results of the search.
+    async fn playlists(&self, sort: Option<Vec<SearchPlaylistSort>>) -> Result<OffsetPagination<Playlist>> {
+        self.paginate(PlaylistModel::search(self.term.as_str()), None, sort_keys(sort))
+            .await
     }
 
-    /// The series results of the search
+    /// The series results of the search.
     async fn series(
         &self,
-        ctx: &Context<'_>,
         filter: Option<SearchSeriesFilterInput>,
         sort: Option<Vec<SearchSeriesSort>>,
     ) -> Result<OffsetPagination<Series>> {
-        let db = ctx.data::<DatabaseConnection>()?;
+        let filter_by = filter
+            .as_ref()
+            .map(|filter| filter.to_typesense_filter())
+            .transpose()?
+            .flatten();
 
-        let typesense = ctx.data::<TypesenseClient>()?;
-
-        let sort_by = sort
-            .map(|s| {
-                s.into_iter()
-                    .map(|s| s.sort_key().to_string())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        let result = search_series(
-            db,
-            typesense,
-            series::Entity::find(),
-            self.term.clone(),
-            self.first,
-            self.page,
-            filter.as_ref().and_then(|f| f.to_typesense_filter()),
-            sort_by,
-        )
-        .await?;
-
-        Ok(convert_type(result.data, result.page_info))
+        self.paginate(SeriesModel::search(self.term.as_str()), filter_by, sort_keys(sort))
+            .await
     }
 
-    /// The song results of the search
-    async fn songs(&self, ctx: &Context<'_>) -> Result<OffsetPagination<Song>> {
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let typesense = ctx.data::<TypesenseClient>()?;
-
-        let result = search_songs(
-            db,
-            typesense,
-            song::Entity::find(),
-            self.term.clone(),
-            self.first,
-            self.page,
-            None,
-            vec![],
-        )
-        .await?;
-
-        Ok(convert_type(result.data, result.page_info))
+    /// The songs results of the search.
+    async fn songs(&self) -> Result<OffsetPagination<Song>> {
+        self.paginate(SongModel::search(self.term.as_str()), None, Vec::new())
+            .await
     }
 
-    /// The studio results of the search
+    /// The studios results of the search.
     async fn studios(
         &self,
-        ctx: &Context<'_>,
         filter: Option<SearchStudioFilterInput>,
         sort: Option<Vec<SearchStudioSort>>,
     ) -> Result<OffsetPagination<Studio>> {
-        let db = ctx.data::<DatabaseConnection>()?;
+        let filter_by = filter
+            .as_ref()
+            .map(|filter| filter.to_typesense_filter())
+            .transpose()?
+            .flatten();
 
-        let typesense = ctx.data::<TypesenseClient>()?;
-
-        let sort_by = sort
-            .map(|s| {
-                s.into_iter()
-                    .map(|s| s.sort_key().to_string())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        let result = search_studios(
-            db,
-            typesense,
-            studio::Entity::find(),
-            self.term.clone(),
-            self.first,
-            self.page,
-            filter.as_ref().and_then(|f| f.to_typesense_filter()),
-            sort_by,
-        )
-        .await?;
-
-        Ok(convert_type(result.data, result.page_info))
+        self.paginate(StudioModel::search(self.term.as_str()), filter_by, sort_keys(sort))
+            .await
     }
 
-    /// The video results of the search
-    async fn videos(&self, ctx: &Context<'_>) -> Result<OffsetPagination<Video>> {
-        let db = ctx.data::<DatabaseConnection>()?;
+    /// The videos results of the search.
+    async fn videos(&self) -> Result<OffsetPagination<Video>> {
+        self.paginate(VideoModel::search(self.term.as_str()), None, Vec::new())
+            .await
+    }
 
-        let typesense = ctx.data::<TypesenseClient>()?;
-
-        let result = search_videos(
-            db,
-            typesense,
-            video::Entity::find(),
-            self.term.clone(),
-            self.first,
-            self.page,
-            None,
-            vec![],
-        )
-        .await?;
-
-        Ok(convert_type(result.data, result.page_info))
+    /// The group results of the search.
+    async fn groups(&self) -> Result<OffsetPagination<ThemeGroup>> {
+        self.paginate(ThemeGroupModel::search(self.term.as_str()), None, Vec::new())
+            .await
     }
 }
 
@@ -410,29 +326,38 @@ impl SearchQuery {
             last: None,
         };
 
-        pagination.validate(ctx).extend()?;
+        pagination.validate(ctx).await.extend()?;
+
+        if first < 1 || page < 1 {
+            return Err(Error::new("Invalid pagination"));
+        }
 
         Ok(Search {
             term: search,
-            first: first,
-            page: page,
+            first,
+            page,
         })
     }
 }
 
-fn convert_type<T, M>(models: Vec<M>, page_info: OffsetPageInfoTypesense) -> OffsetPagination<T>
+fn convert_type<T, M>(paginator: Paginator<M>) -> Result<OffsetPagination<T>>
 where
-    M: ModelTrait,
     T: ObjectType + From<M>,
 {
-    OffsetPagination {
-        data: models.into_iter().map(T::from).collect(),
+    let total = paginator.total();
+    let first = paginator.per_page();
+    let page = paginator.current_page();
+    let offset = page.saturating_sub(1).saturating_mul(first);
+    let has_next_page = paginator.has_more_pages();
+
+    Ok(OffsetPagination {
+        data: paginator.into_items().into_iter().map(T::from).collect(),
         page_info: OffsetPageInfo {
-            total: page_info.total,
-            offset: page_info.offset,
-            first: page_info.first,
-            has_previous_page: page_info.has_previous_page,
-            has_next_page: page_info.has_next_page,
+            total: total.try_into().map_err(|_| Error::new("Invalid total"))?,
+            offset: offset.try_into().map_err(|_| Error::new("Invalid offset"))?,
+            first: first.try_into().map_err(|_| Error::new("Invalid page size"))?,
+            has_previous_page: page > 1,
+            has_next_page,
         },
-    }
+    })
 }

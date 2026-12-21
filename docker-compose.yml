@@ -1,12 +1,14 @@
 services:
     server-rs:
-        image: '${APP_IMAGE:-animethemes-server-rust:local}'
+        image: '${APP_IMAGE:-animethemes-server-rs:local}'
         container_name: animethemes-server-rs
-        command: ["start"]
+        command: []
         restart: unless-stopped
         ports:
-            - '${APP_PORT:-80}:80'
+            - '${APP_PORT:-80}:8000'
         env_file: .env
+        volumes:
+            - './storage/app:/app/storage/app'
         networks:
             - rs-network
             - shared-network
@@ -14,11 +16,13 @@ services:
             redis-rs:
                 condition: service_healthy
     scheduler-rs:
-        image: '${APP_IMAGE:-animethemes-server-rust:local}'
+        image: '${APP_IMAGE:-animethemes-server-rs:local}'
         container_name: animethemes-server-rs-scheduler
-        command: ["scheduler"]
+        command: ["schedule:work"]
         restart: unless-stopped
         env_file: .env
+        volumes:
+            - './storage/app:/app/storage/app'
         networks:
             - rs-network
             - shared-network
@@ -26,11 +30,13 @@ services:
             redis-rs:
                 condition: service_healthy
     worker-rs:
-        image: '${APP_IMAGE:-animethemes-server-rust:local}'
+        image: '${APP_IMAGE:-animethemes-server-rs:local}'
         container_name: animethemes-server-rs-worker
-        command: ["start", "--worker"]
+        command: ["queue:work", "--queue=default,discord,optimize-image"]
         restart: unless-stopped
         env_file: .env
+        volumes:
+            - './storage/app:/app/storage/app'
         networks:
             - rs-network
             - shared-network

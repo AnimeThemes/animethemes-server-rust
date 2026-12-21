@@ -1,77 +1,155 @@
 use async_graphql::Enum;
-use sea_orm::entity::prelude::*;
+use laravel::db::{Decode, Nullable, Row, Value};
+use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
+use crate::impl_enum_project;
 
-#[derive(Enum, Debug, Copy, Clone, Eq, EnumIter, PartialEq, DeriveActiveEnum)]
-#[sea_orm(rs_type = "i32", db_type = "Integer")]
+#[derive(Enum, Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[repr(i32)]
 pub enum ResourceSite {
-    #[sea_orm(num_value = 0)]
+    OfficialSite = 0,
+
+    X = 1,
+
+    Anidb = 2,
+
+    Anilist = 3,
+
+    #[graphql(deprecation = "No longer actively maintained")]
+    AnimePlanet = 4,
+
+    #[graphql(deprecation = "No longer actively maintained")]
+    ANN = 5,
+
+    #[graphql(deprecation = "No longer actively maintained")]
+    Kitsu = 6,
+
+    MAL = 7,
+
+    #[graphql(deprecation = "No longer actively maintained")]
+    Wiki = 8,
+
+    Spotify = 9,
+
+    YoutubeMusic = 10,
+
+    Youtube = 11,
+
+    AppleMusic = 12,
+
+    AmazonMusic = 13,
+
+    Crunchyroll = 14,
+
+    Hidive = 15,
+
+    Netflix = 16,
+
+    DisneyPlus = 17,
+
+    Hulu = 18,
+
+    AmazonPrimeVideo = 19,
+
+    Livechart = 20,
+}
+
+impl_enum_project!(
+    ResourceSite,
     OfficialSite,
-
-    #[sea_orm(num_value = 1)]
     X,
-
-    #[sea_orm(num_value = 2)]
     Anidb,
-
-    #[sea_orm(num_value = 3)]
     Anilist,
-
-    #[sea_orm(num_value = 4)]
-    #[graphql(deprecation = "No longer actively maintained")]
     AnimePlanet,
-
-    #[sea_orm(num_value = 5)]
-    #[graphql(deprecation = "No longer actively maintained")]
     ANN,
-
-    #[sea_orm(num_value = 6)]
-    #[graphql(deprecation = "No longer actively maintained")]
     Kitsu,
-
-    #[sea_orm(num_value = 7)]
     MAL,
-
-    #[sea_orm(num_value = 8)]
-    #[graphql(deprecation = "No longer actively maintained")]
     Wiki,
-
-    #[sea_orm(num_value = 9)]
     Spotify,
-
-    #[sea_orm(num_value = 10)]
     YoutubeMusic,
-
-    #[sea_orm(num_value = 11)]
     Youtube,
-
-    #[sea_orm(num_value = 12)]
     AppleMusic,
-
-    #[sea_orm(num_value = 13)]
     AmazonMusic,
-
-    #[sea_orm(num_value = 14)]
     Crunchyroll,
-
-    #[sea_orm(num_value = 15)]
     Hidive,
-
-    #[sea_orm(num_value = 16)]
     Netflix,
-
-    #[sea_orm(num_value = 17)]
     DisneyPlus,
-
-    #[sea_orm(num_value = 18)]
     Hulu,
-
-    #[sea_orm(num_value = 19)]
     AmazonPrimeVideo,
-
-    #[sea_orm(num_value = 20)]
     Livechart,
+);
+
+impl Decode for ResourceSite {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
+        match i32::decode(row, index)? {
+            0 => Ok(Self::OfficialSite),
+            1 => Ok(Self::X),
+            2 => Ok(Self::Anidb),
+            3 => Ok(Self::Anilist),
+            4 => Ok(Self::AnimePlanet),
+            5 => Ok(Self::ANN),
+            6 => Ok(Self::Kitsu),
+            7 => Ok(Self::MAL),
+            8 => Ok(Self::Wiki),
+            9 => Ok(Self::Spotify),
+            10 => Ok(Self::YoutubeMusic),
+            11 => Ok(Self::Youtube),
+            12 => Ok(Self::AppleMusic),
+            13 => Ok(Self::AmazonMusic),
+            14 => Ok(Self::Crunchyroll),
+            15 => Ok(Self::Hidive),
+            16 => Ok(Self::Netflix),
+            17 => Ok(Self::DisneyPlus),
+            18 => Ok(Self::Hulu),
+            19 => Ok(Self::AmazonPrimeVideo),
+            20 => Ok(Self::Livechart),
+            value => Err(laravel::Error::msg(format!("Invalid ResourceSite: {value}"))),
+        }
+    }
+}
+
+impl TryFrom<i32> for ResourceSite {
+    type Error = i32;
+
+    fn try_from(value: i32) -> std::result::Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::OfficialSite),
+            1 => Ok(Self::X),
+            2 => Ok(Self::Anidb),
+            3 => Ok(Self::Anilist),
+            4 => Ok(Self::AnimePlanet),
+            5 => Ok(Self::ANN),
+            6 => Ok(Self::Kitsu),
+            7 => Ok(Self::MAL),
+            8 => Ok(Self::Wiki),
+            9 => Ok(Self::Spotify),
+            10 => Ok(Self::YoutubeMusic),
+            11 => Ok(Self::Youtube),
+            12 => Ok(Self::AppleMusic),
+            13 => Ok(Self::AmazonMusic),
+            14 => Ok(Self::Crunchyroll),
+            15 => Ok(Self::Hidive),
+            16 => Ok(Self::Netflix),
+            17 => Ok(Self::DisneyPlus),
+            18 => Ok(Self::Hulu),
+            19 => Ok(Self::AmazonPrimeVideo),
+            20 => Ok(Self::Livechart),
+            _ => Err(value),
+        }
+    }
+}
+
+impl From<ResourceSite> for Value<'_> {
+    fn from(value: ResourceSite) -> Self {
+        Value::Integer(Some(value as i32))
+    }
+}
+
+impl From<&ResourceSite> for Value<'_> {
+    fn from(value: &ResourceSite) -> Self {
+        (*value).into()
+    }
 }
 
 impl LocalizedEnum for ResourceSite {
@@ -99,5 +177,11 @@ impl LocalizedEnum for ResourceSite {
             ResourceSite::AmazonPrimeVideo => "Amazon Prime Video",
             ResourceSite::Livechart => "Livechart",
         }
+    }
+}
+
+impl Nullable for ResourceSite {
+    fn null() -> Value<'static> {
+        Value::Integer(None)
     }
 }

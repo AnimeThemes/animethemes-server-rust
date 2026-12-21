@@ -1,23 +1,17 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
-use crate::entities::content::studio;
 use crate::graphql::loaders::content::studio::studio_anime::StudioAnimeLoader;
 use crate::graphql::loaders::content::studio::studio_images::StudioImagesLoader;
 use crate::graphql::loaders::content::studio::studio_resources::StudioResourcesLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::anime::Anime;
-use crate::graphql::types::content::anime_studios::{
-    AnimeStudioEdgeFields, StudioAnimeConnection, StudioAnimeEdge,
-};
+use crate::graphql::types::content::anime_studios::{AnimeStudioEdgeFields, StudioAnimeConnection, StudioAnimeEdge};
 use crate::graphql::types::content::image::Image;
-use crate::graphql::types::content::imageable::{
-    ImageableConnection, ImageableEdge, ImageableEdgeFields,
-};
+use crate::graphql::types::content::imageable::{ImageableConnection, ImageableEdge, ImageableEdgeFields};
 use crate::graphql::types::content::resource::ExternalResource;
-use crate::graphql::types::content::resourceable::{
-    ResourceableConnection, ResourceableEdge, ResourceableEdgeFields,
-};
+use crate::graphql::types::content::resourceable::{ResourceableConnection, ResourceableEdge, ResourceableEdgeFields};
+use crate::models::content::{DraftStudio as DraftStudioModel, Studio as StudioModel};
 
 /// Represents a company that produces anime.
 ///
@@ -43,17 +37,9 @@ impl Studio {
     async fn anime(
         &self,
         ctx: &Context<'_>,
-    ) -> Result<
-        Connection<
-            u64,
-            Anime,
-            EmptyFields,
-            AnimeStudioEdgeFields,
-            StudioAnimeConnection,
-            StudioAnimeEdge,
-        >,
-    > {
-        let loader = ctx.data_unchecked::<DataLoader<StudioAnimeLoader>>();
+    ) -> Result<Connection<u64, Anime, EmptyFields, AnimeStudioEdgeFields, StudioAnimeConnection, StudioAnimeEdge>>
+    {
+        let loader = ctx.data_unchecked::<SharedDataLoader<StudioAnimeLoader>>();
 
         let rows = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -78,17 +64,8 @@ impl Studio {
     async fn images(
         &self,
         ctx: &Context<'_>,
-    ) -> Result<
-        Connection<
-            u64,
-            Image,
-            EmptyFields,
-            ImageableEdgeFields,
-            ImageableConnection,
-            ImageableEdge,
-        >,
-    > {
-        let loader = ctx.data_unchecked::<DataLoader<StudioImagesLoader>>();
+    ) -> Result<Connection<u64, Image, EmptyFields, ImageableEdgeFields, ImageableConnection, ImageableEdge>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<StudioImagesLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -110,7 +87,7 @@ impl Studio {
     }
 
     async fn images_v2(&self, ctx: &Context<'_>) -> Result<Vec<Image>> {
-        let loader = ctx.data_unchecked::<DataLoader<StudioImagesLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<StudioImagesLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -131,7 +108,7 @@ impl Studio {
             ResourceableEdge,
         >,
     > {
-        let loader = ctx.data_unchecked::<DataLoader<StudioResourcesLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<StudioResourcesLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -153,7 +130,7 @@ impl Studio {
     }
 
     async fn resources_v2(&self, ctx: &Context<'_>) -> Result<Vec<ExternalResource>> {
-        let loader = ctx.data_unchecked::<DataLoader<StudioResourcesLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<StudioResourcesLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -161,8 +138,25 @@ impl Studio {
     }
 }
 
-impl From<studio::Model> for Studio {
-    fn from(model: studio::Model) -> Self {
+impl From<StudioModel> for Studio {
+    fn from(model: StudioModel) -> Self {
+        Self {
+            id: model.id,
+            slug: model.slug,
+            name: model.name,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftStudio {
+    pub id: u64,
+    pub name: Option<String>,
+    pub slug: Option<String>,
+}
+
+impl From<DraftStudioModel> for DraftStudio {
+    fn from(model: DraftStudioModel) -> Self {
         Self {
             id: model.id,
             slug: model.slug,

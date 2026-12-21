@@ -1,10 +1,9 @@
 use async_graphql::Enum;
-use sea_orm::sea_query::Expr;
-use sea_orm::{EntityTrait, Order, QueryOrder, Select};
+use laravel::db::{self, Builder, Direction};
 
-use crate::entities::content::anime;
 use crate::graphql::cursor::{CursorSort, CursorSortKey};
 use crate::graphql::enums::sort::GraphQLSort;
+use crate::models::content::Anime;
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]
 pub enum AnimeSort {
@@ -26,64 +25,47 @@ pub enum AnimeSort {
 }
 
 impl GraphQLSort for AnimeSort {
-    type Entity = anime::Entity;
+    type Model = Anime;
 
-    fn cursor_sort(&self) -> Option<CursorSort<<Self::Entity as EntityTrait>::Column>> {
+    fn cursor_sort(&self) -> Option<CursorSort> {
         let (key, order) = match self {
-            Self::Id => (CursorSortKey::Column(anime::Column::Id), Order::Asc),
-            Self::IdDesc => (CursorSortKey::Column(anime::Column::Id), Order::Desc),
-            Self::TitleRomaji => (CursorSortKey::Column(anime::Column::Title), Order::Asc),
-            Self::TitleRomajiDesc => (CursorSortKey::Column(anime::Column::Title), Order::Desc),
-            Self::TitleEnglish => (
-                CursorSortKey::Column(anime::Column::TitleEnglish),
-                Order::Asc,
-            ),
-            Self::TitleEnglishDesc => (
-                CursorSortKey::Column(anime::Column::TitleEnglish),
-                Order::Desc,
-            ),
-            Self::TitleNative => (
-                CursorSortKey::Column(anime::Column::TitleNative),
-                Order::Asc,
-            ),
-            Self::TitleNativeDesc => (
-                CursorSortKey::Column(anime::Column::TitleNative),
-                Order::Desc,
-            ),
-            Self::Year => (CursorSortKey::Column(anime::Column::Year), Order::Asc),
-            Self::YearDesc => (CursorSortKey::Column(anime::Column::Year), Order::Desc),
-            Self::CreatedAt => (CursorSortKey::Column(anime::Column::CreatedAt), Order::Asc),
-            Self::CreatedAtDesc => (CursorSortKey::Column(anime::Column::CreatedAt), Order::Desc),
-            Self::UpdatedAt => (CursorSortKey::Column(anime::Column::UpdatedAt), Order::Asc),
-            Self::UpdatedAtDesc => (CursorSortKey::Column(anime::Column::UpdatedAt), Order::Desc),
-            Self::Random => (
-                CursorSortKey::Random {
-                    id: anime::Column::Id,
-                },
-                Order::Asc,
-            ),
+            Self::Id => (CursorSortKey::Column(Anime::id.name()), Direction::Asc),
+            Self::IdDesc => (CursorSortKey::Column(Anime::id.name()), Direction::Desc),
+            Self::TitleRomaji => (CursorSortKey::Column(Anime::title.name()), Direction::Asc),
+            Self::TitleRomajiDesc => (CursorSortKey::Column(Anime::title.name()), Direction::Desc),
+            Self::TitleEnglish => (CursorSortKey::Column(Anime::title_english.name()), Direction::Asc),
+            Self::TitleEnglishDesc => (CursorSortKey::Column(Anime::title_english.name()), Direction::Desc),
+            Self::TitleNative => (CursorSortKey::Column(Anime::title_native.name()), Direction::Asc),
+            Self::TitleNativeDesc => (CursorSortKey::Column(Anime::title_native.name()), Direction::Desc),
+            Self::Year => (CursorSortKey::Column(Anime::year.name()), Direction::Asc),
+            Self::YearDesc => (CursorSortKey::Column(Anime::year.name()), Direction::Desc),
+            Self::CreatedAt => (CursorSortKey::Column(Anime::created_at.name()), Direction::Asc),
+            Self::CreatedAtDesc => (CursorSortKey::Column(Anime::created_at.name()), Direction::Desc),
+            Self::UpdatedAt => (CursorSortKey::Column(Anime::updated_at.name()), Direction::Asc),
+            Self::UpdatedAtDesc => (CursorSortKey::Column(Anime::updated_at.name()), Direction::Desc),
+            Self::Random => (CursorSortKey::Random { id: Anime::id.name() }, Direction::Asc),
         };
 
         Some(CursorSort { key, order })
     }
 
-    fn apply_sort(&self, query: Select<Self::Entity>) -> Select<Self::Entity> {
+    fn apply_sort(&self, query: Builder<Self::Model>) -> Builder<Self::Model> {
         match self {
-            Self::Id => query.order_by_asc(anime::Column::Id),
-            Self::IdDesc => query.order_by_desc(anime::Column::Id),
-            Self::TitleRomaji => query.order_by_asc(anime::Column::Title),
-            Self::TitleRomajiDesc => query.order_by_desc(anime::Column::Title),
-            Self::TitleEnglish => query.order_by_asc(anime::Column::TitleEnglish),
-            Self::TitleEnglishDesc => query.order_by_desc(anime::Column::TitleEnglish),
-            Self::TitleNative => query.order_by_asc(anime::Column::TitleNative),
-            Self::TitleNativeDesc => query.order_by_desc(anime::Column::TitleNative),
-            Self::Year => query.order_by_asc(anime::Column::Year),
-            Self::YearDesc => query.order_by_desc(anime::Column::Year),
-            Self::CreatedAt => query.order_by_asc(anime::Column::CreatedAt),
-            Self::CreatedAtDesc => query.order_by_desc(anime::Column::CreatedAt),
-            Self::UpdatedAt => query.order_by_asc(anime::Column::UpdatedAt),
-            Self::UpdatedAtDesc => query.order_by_desc(anime::Column::UpdatedAt),
-            Self::Random => query.order_by_asc(Expr::cust("RAND()")),
+            Self::Id => query.order_by(Anime::id),
+            Self::IdDesc => query.order_by(Anime::id.desc()),
+            Self::TitleRomaji => query.order_by(Anime::title),
+            Self::TitleRomajiDesc => query.order_by(Anime::title.desc()),
+            Self::TitleEnglish => query.order_by(Anime::title_english),
+            Self::TitleEnglishDesc => query.order_by(Anime::title_english.desc()),
+            Self::TitleNative => query.order_by(Anime::title_native),
+            Self::TitleNativeDesc => query.order_by(Anime::title_native.desc()),
+            Self::Year => query.order_by(Anime::year),
+            Self::YearDesc => query.order_by(Anime::year.desc()),
+            Self::CreatedAt => query.order_by(Anime::created_at),
+            Self::CreatedAtDesc => query.order_by(Anime::created_at.desc()),
+            Self::UpdatedAt => query.order_by(Anime::updated_at),
+            Self::UpdatedAtDesc => query.order_by(Anime::updated_at.desc()),
+            Self::Random => query.order_by(db::random()),
         }
     }
 }

@@ -1,26 +1,30 @@
 use async_graphql::{InputObject, OneofObject};
-use loco_rs::app::AppContext;
-use sea_orm::ActiveValue::Set;
-use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, ModelTrait, QueryFilter,
-    QueryOrder, QuerySelect, SelectExt, TransactionTrait,
-};
-use validator::{Validate, ValidationError, ValidationErrors};
+use laravel::db;
+use laravel::model::MorphType;
+use laravel::validation::Validate;
 
 use crate::AppError;
-use crate::entities::content::entry;
-use crate::entities::user::favorite;
-use crate::traits::sortable::Sortable;
+use crate::models::SortableExt;
+use crate::models::content::Entry;
+use crate::models::user::{Favorite, FavoriteableType as FavoriteableTypeMorph};
 
 #[derive(OneofObject, Copy, Clone)]
 pub enum FavoriteableType {
     Entry(u64),
 }
 
-impl From<FavoriteableType> for favorite::FavoriteableType {
+impl FavoriteableType {
+    pub fn id(&self) -> u64 {
+        match self {
+            Self::Entry(id) => *id,
+        }
+    }
+}
+
+impl From<FavoriteableType> for MorphType<FavoriteableTypeMorph> {
     fn from(value: FavoriteableType) -> Self {
         match value {
-            FavoriteableType::Entry(_) => favorite::FavoriteableType::Entry,
+            FavoriteableType::Entry(_) => Self::of::<Entry>(),
         }
     }
 }
@@ -33,116 +37,68 @@ pub struct ToggleFavoriteActionParameters {
 #[derive(InputObject, Validate)]
 #[graphql(name = "UpdateFavoriteInput")]
 pub struct UpdateFavoriteActionParameters {
-    #[validate(range(min = 1, message = "The position must be greater than 0."))]
-    pub position: Option<i32>,
+    #[validate(min_value(1))]
+    pub position: Option<i64>,
 }
 
 pub struct FavoriteAction;
 
 impl FavoriteAction {
-    async fn validate(
-        db: &DatabaseConnection,
-        params: &ToggleFavoriteActionParameters,
-    ) -> Result<(), AppError> {
-        let exists = match &params.favoriteable {
-            FavoriteableType::Entry(id) => {
-                entry::Entity::find()
-                    .filter(entry::Column::Id.eq(*id))
-                    .exists(db)
-                    .await?
-            }
-        };
+    pub async fn toggle(input: ToggleFavoriteActionParameters) -> Result<Option<Favorite>, AppError> {
+        let favoriteable_id = input.favoriteable.id();
 
-        if !exists {
-            let mut errors = ValidationErrors::new();
+        let favoriteable: MorphType<FavoriteableTypeMorph> = input.favoriteable.into();
 
-            errors.add(
-                "favorite",
-                ValidationError::new("not_found")
-                    .with_message("Favoriteable does not exist.".into()),
-            );
+        let transaction = db::begin().await?;
 
-            return Err(AppError::Validation(errors));
-        }
+        let query = Favorite::query()
+            .filter(Favorite::user_id.eq(input.user_id))
+            .filter(Favorite::favoriteable_type.eq(&favoriteable));
 
-        Ok(())
-    }
-
-    pub async fn toggle(
-        ctx: &AppContext,
-        params: ToggleFavoriteActionParameters,
-    ) -> Result<Option<favorite::Model>, AppError> {
-        Self::validate(&ctx.db, &params).await?;
-
-        let favoriteable_id = match &params.favoriteable {
-            FavoriteableType::Entry(id) => *id,
-        };
-
-        let txn = ctx.db.begin().await?;
-
-        let existing = favorite::Entity::find()
-            .filter(favorite::Column::UserId.eq(params.user_id))
-            .filter(
-                favorite::Column::FavoriteableType
-                    .eq::<favorite::FavoriteableType>(params.favoriteable.into()),
-            )
-            .filter(favorite::Column::FavoriteableId.eq(favoriteable_id))
-            .one(&txn)
+        let existing = query
+            .clone()
+            .filter(Favorite::favoriteable_id.eq(favoriteable_id))
+            .first()
             .await?;
 
         if let Some(model) = existing {
-            model.clone().delete(&txn).await?;
-            model.reorder_after_delete(&txn).await?;
-            txn.commit().await?;
+            model.delete().await?;
+
+            transaction.commit().await?;
+
             return Ok(None);
         }
 
-        let max_position: i32 = favorite::Entity::find()
-            .select_only()
-            .column(favorite::Column::Position)
-            .filter(favorite::Column::UserId.eq(params.user_id))
-            .filter(
-                favorite::Column::FavoriteableType
-                    .eq::<favorite::FavoriteableType>(params.favoriteable.into()),
-            )
-            .order_by_desc(favorite::Column::Position)
-            .into_tuple()
-            .one(&txn)
-            .await?
-            .unwrap_or(0)
-            + 1;
+        let values = Favorite::create().user_id(input.user_id);
 
-        let model = favorite::ActiveModel {
-            favoriteable_type: Set(params.favoriteable.into()),
-            favoriteable_id: Set(favoriteable_id),
-            user_id: Set(params.user_id),
-            position: Set(max_position),
-            ..Default::default()
+        let values = match input.favoriteable {
+            FavoriteableType::Entry(id) => {
+                let entry = Entry::find_or_fail(id).await?;
+
+                values.favoriteable(&entry)
+            }
         };
 
-        let model = model.insert(&txn).await?;
+        let model = values.await?;
 
-        txn.commit().await?;
+        transaction.commit().await?;
 
         Ok(Some(model))
     }
 
     pub async fn update_favorite(
-        ctx: &AppContext,
-        mut favorite: favorite::Model,
+        mut favorite: Favorite,
         params: UpdateFavoriteActionParameters,
-    ) -> Result<favorite::Model, AppError> {
-        if let Err(errors) = params.validate() {
-            return Err(AppError::Validation(errors));
-        }
+    ) -> Result<Favorite, AppError> {
+        params.validate().await.map_err(AppError::from)?;
 
-        let txn = ctx.db.begin().await?;
+        let transaction = db::begin().await?;
 
         if let Some(position) = params.position {
-            favorite = favorite.move_to(&txn, position).await?;
+            favorite = favorite.move_to(position).await?;
         }
 
-        txn.commit().await?;
+        transaction.commit().await?;
 
         Ok(favorite)
     }

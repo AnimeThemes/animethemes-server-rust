@@ -1,6 +1,4 @@
 use async_graphql::Context;
-use loco_rs::app::AppContext;
-use loco_rs::environment::Environment;
 
 pub mod cursor;
 pub mod enums;
@@ -14,6 +12,8 @@ pub mod query;
 pub mod types;
 pub mod utils;
 
-pub fn is_development(ctx: &Context<'_>) -> bool {
-    ctx.data_unchecked::<AppContext>().environment == Environment::Development
+pub fn is_development(_ctx: &Context) -> bool {
+    let environment = &laravel::config().app.env;
+
+    environment.is_local()
 }

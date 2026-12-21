@@ -1,14 +1,13 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
 use async_graphql::{Context, InputObject, Object, Result, ResultExt};
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, Order, QueryFilter};
+use laravel::db::Direction;
 
-use crate::entities::content::artist;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::content::artist_sort::ArtistSort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
 use crate::graphql::types::content::artist::Artist;
-use crate::scopes::without_trashed;
+use crate::models::content::Artist as ArtistModel;
 
 #[derive(InputObject, Default)]
 struct ArtistFilterInput {
@@ -20,14 +19,8 @@ pub struct ArtistQuery;
 
 #[Object]
 impl ArtistQuery {
-    async fn artist(&self, ctx: &Context<'_>, slug: String) -> Result<Option<Artist>> {
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let artist = artist::Entity::find()
-            .filter(without_trashed::<artist::Entity>())
-            .filter(artist::Column::Slug.eq(slug))
-            .one(db)
-            .await?;
+    async fn artist(&self, _ctx: &Context<'_>, slug: String) -> Result<Option<Artist>> {
+        let artist = ArtistModel::query().filter(ArtistModel::slug.eq(slug)).first().await?;
 
         Ok(artist.map(Into::into))
     }
@@ -40,16 +33,12 @@ impl ArtistQuery {
         sort: Option<Vec<ArtistSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Artist, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).extend()?;
+            pagination.validate(ctx).await.extend()?;
         }
-
-        let mut query = artist::Entity::find().filter(without_trashed::<artist::Entity>());
 
         let filter = filter.unwrap_or_default();
 
-        if let Some(name_main_like) = filter.name_main_like {
-            query = query.filter(artist::Column::Name.like(name_main_like))
-        }
+        let query = ArtistModel::query().filter(filter.name_main_like.map(|v| ArtistModel::name.like(v)));
 
         let mut cursor_sorts = sort
             .as_deref()
@@ -58,13 +47,16 @@ impl ArtistQuery {
             .filter_map(ArtistSort::cursor_sort)
             .collect::<Vec<_>>();
 
-        if !cursor_sorts
-            .iter()
-            .any(|sort| matches!(&sort.key, CursorSortKey::Column(artist::Column::Id)))
-        {
+        if !cursor_sorts.iter().any(|sort| {
+            matches!(
+                &sort.key,
+                CursorSortKey::Column(column)
+                    if *column == ArtistModel::id.name()
+            )
+        }) {
             cursor_sorts.push(CursorSort {
-                key: CursorSortKey::Column(artist::Column::Id),
-                order: Order::Asc,
+                key: CursorSortKey::Column(ArtistModel::id.name()),
+                order: Direction::Asc,
             });
         }
 

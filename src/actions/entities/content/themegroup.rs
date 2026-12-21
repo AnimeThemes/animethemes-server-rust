@@ -1,116 +1,80 @@
 use async_graphql::InputObject;
-use loco_rs::app::AppContext;
-use sea_orm::{ActiveModelTrait, ModelTrait, TryIntoModel};
-use validator::Validate;
+use laravel::auth::Authorizable;
+use laravel::validation::Validate;
 
-use crate::actions::entities::{optional, optional_string};
-use crate::entities::content::themegroup;
-use crate::events::content::themegroup_created::ThemeGroupCreated;
-use crate::events::content::themegroup_deleting::ThemeGroupDeleting;
-use crate::events::content::themegroup_updated::ThemeGroupUpdated;
-use crate::middlewares::current_user::CurrentUser;
-use crate::rules::validate_required_string;
-use crate::{AppError, events};
+use crate::AppError;
+use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
+use crate::models::auth::User;
+use crate::models::content::{DraftThemeGroup, ThemeGroup};
+use crate::policies::content::themegroup::ThemeGroupPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveThemeGroupInput")]
 pub struct SaveThemeGroupInput {
-    #[validate(length(
-        min = 1,
-        max = 192,
-        message = "The name must be between 1 and 192 characters."
-    ))]
+    #[graphql(skip)]
+    pub id: Option<u64>,
+
+    #[validate(min_length(1), max_length(192))]
     pub name: Option<String>,
 
-    #[validate(length(
-        min = 1,
-        max = 15,
-        message = "The slug must be between 1 and 15 characters."
-    ))]
+    #[validate(min_length(1), max_length(15))]
     pub slug: Option<String>,
 }
 
 pub struct SaveThemeGroupAction;
 
 impl SaveThemeGroupAction {
-    pub async fn save(
-        ctx: &AppContext,
-        group: Option<themegroup::Model>,
-        input: SaveThemeGroupInput,
-        user: &CurrentUser,
-    ) -> Result<themegroup::Model, AppError> {
-        let mut errors = input.validate().err().unwrap_or_default();
+    pub async fn save(id: Option<u64>, mut input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
-        if group.is_none() {
-            validate_required_string(
-                &mut errors,
-                "name",
-                input.name.as_deref(),
-                "The name is required.",
-            );
+        input.validate().await.map_err(AppError::from)?;
 
-            validate_required_string(
-                &mut errors,
-                "slug",
-                input.slug.as_deref(),
-                "The slug is required.",
-            );
+        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(id, input, user).await;
         }
 
-        if !errors.is_empty() {
-            return Err(AppError::Validation(errors));
-        }
-
-        let old_group = group.as_ref().cloned();
-
-        let group = themegroup::ActiveModel {
-            id: optional(group.as_ref().map(|a| a.id)),
-            name: optional_string(input.name),
-            slug: optional_string(input.slug),
-            ..Default::default()
+        let model = match id {
+            Some(id) => Some(ThemeGroup::find_or_fail(id).await?),
+            None => None,
         };
 
-        let group = group.save(&ctx.db).await?.try_into_model()?;
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
 
-        if let Some(old_group) = old_group {
-            events::dispatch(
-                ctx,
-                ThemeGroupUpdated {
-                    old_group: old_group,
-                    new_group: group.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        } else {
-            events::dispatch(
-                ctx,
-                ThemeGroupCreated {
-                    group: group.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        }
+    async fn save_submission(_id: Option<u64>, input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
+        authorize_submission(user).await?;
+
+        let draft = DraftThemeGroup::create()
+            .name(input.name.as_deref())
+            .slug(input.slug.as_deref())
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(
+        group: Option<ThemeGroup>,
+        input: SaveThemeGroupInput,
+        user: &User,
+    ) -> Result<ThemeGroup, AppError> {
+        user.authorize(ThemeGroupPolicy::create, ()).await?;
+
+        let values = ThemeGroup::create()
+            .when_some(input.name, |b, v| b.name(v))
+            .when_some(input.slug, |b, v| b.slug(v));
+
+        let group = match group {
+            Some(group) => ThemeGroup::update_or_create(ThemeGroup::id.eq(group.id), values).await?,
+            None => values.await?,
+        };
 
         Ok(group)
     }
 
-    pub async fn delete(
-        ctx: &AppContext,
-        group: themegroup::Model,
-        user: &CurrentUser,
-    ) -> Result<(), AppError> {
-        events::dispatch(
-            ctx,
-            ThemeGroupDeleting {
-                group: group.clone(),
-                user: Some(user.clone()),
-            },
-        )
-        .await;
-
-        group.delete(&ctx.db).await?;
+    pub async fn delete(group: ThemeGroup, _user: &User) -> Result<(), AppError> {
+        group.delete().await?;
 
         Ok(())
     }

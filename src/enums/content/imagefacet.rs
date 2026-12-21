@@ -1,28 +1,66 @@
 use async_graphql::Enum;
-use sea_orm::entity::prelude::*;
+use laravel::db::{Decode, Nullable, Row, Value};
+use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
 
-#[derive(Enum, Debug, Copy, Clone, Eq, EnumIter, PartialEq, DeriveActiveEnum)]
-#[sea_orm(rs_type = "i32", db_type = "Integer")]
+#[derive(Enum, Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[repr(i32)]
 pub enum ImageFacet {
-    #[sea_orm(num_value = 0)]
-    SmallCover,
+    SmallCover = 0,
+    LargeCover = 1,
+    Grill = 2,
+    Document = 3,
+    Avatar = 4,
+    Banner = 5,
+}
 
-    #[sea_orm(num_value = 1)]
-    LargeCover,
+impl Decode for ImageFacet {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
+        match i32::decode(row, index)? {
+            0 => Ok(Self::SmallCover),
+            1 => Ok(Self::LargeCover),
+            2 => Ok(Self::Grill),
+            3 => Ok(Self::Document),
+            4 => Ok(Self::Avatar),
+            5 => Ok(Self::Banner),
+            value => Err(laravel::Error::msg(format!("Invalid ImageFacet: {value}"))),
+        }
+    }
+}
 
-    #[sea_orm(num_value = 2)]
-    Grill,
+impl TryFrom<i32> for ImageFacet {
+    type Error = i32;
 
-    #[sea_orm(num_value = 3)]
-    Document,
+    fn try_from(value: i32) -> std::result::Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::SmallCover),
+            1 => Ok(Self::LargeCover),
+            2 => Ok(Self::Grill),
+            3 => Ok(Self::Document),
+            4 => Ok(Self::Avatar),
+            5 => Ok(Self::Banner),
+            _ => Err(value),
+        }
+    }
+}
 
-    #[sea_orm(num_value = 4)]
-    Avatar,
+impl From<ImageFacet> for Value<'_> {
+    fn from(value: ImageFacet) -> Self {
+        Value::Integer(Some(value as i32))
+    }
+}
 
-    #[sea_orm(num_value = 5)]
-    Banner,
+impl From<&ImageFacet> for Value<'_> {
+    fn from(value: &ImageFacet) -> Self {
+        (*value).into()
+    }
+}
+
+impl Nullable for ImageFacet {
+    fn null() -> Value<'static> {
+        Value::Integer(None)
+    }
 }
 
 impl LocalizedEnum for ImageFacet {

@@ -1,22 +1,24 @@
-use async_graphql::dataloader::DataLoader;
-use async_graphql::{ComplexObject, Context, Error, InputObject, Object, Result, SimpleObject};
+use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
+use async_graphql::{ComplexObject, Context, Error, InputObject, Object, Result, ResultExt, SimpleObject};
+use laravel::auth::{Auth, Authorizable};
+use laravel::db::Direction;
 
 use crate::AppError;
-use crate::entities::list::playlist::{self};
 use crate::enums::LocalizedEnum;
-use crate::enums::list::playlistvisibility::PlaylistVisibility;
+use crate::enums::list::PlaylistVisibility;
+use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
+use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::track_sort::PlaylistTrackSort;
+use crate::graphql::inputs::pagination_input::PaginationInput;
 use crate::graphql::loaders::content::global::user::UserLoader;
-use crate::graphql::loaders::list::playlist::playlist_tracks::{
-    PlaylistTracksLoader, PlaylistTracksLoaderKey, PlaylistTracksLoaderQuery,
-};
 use crate::graphql::loaders::list::playlist::playlist_tracks_count::PlaylistTracksCountLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::auth::user::User;
 use crate::graphql::types::list::track::PlaylistTrack;
-use crate::middlewares::current_user::CurrentUser;
+use crate::models::auth::User as UserModel;
+use crate::models::list::{Playlist as PlaylistModel, Track};
 use crate::policies::list::playlist::PlaylistPolicy;
 use crate::policies::list::track::PlaylistTrackPolicy;
-use crate::policies::{Policy, PolicyAction};
 
 #[derive(InputObject, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PlaylistTracksFilterInput {
@@ -46,7 +48,7 @@ pub struct Playlist {
     /// The localized string value of the visibility field
     pub visibility_localized: String,
     #[graphql(skip)]
-    pub model: playlist::Model,
+    pub model: PlaylistModel,
 }
 
 #[ComplexObject]
@@ -57,7 +59,7 @@ impl Playlist {
     }
 
     async fn tracks_count(&self, ctx: &Context<'_>) -> Result<i32> {
-        let loader = ctx.data_unchecked::<DataLoader<PlaylistTracksCountLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<PlaylistTracksCountLoader>>();
 
         let count = loader.load_one(self.id).await?.unwrap_or(0);
 
@@ -65,7 +67,7 @@ impl Playlist {
     }
 
     async fn tracks_exists(&self, ctx: &Context<'_>) -> Result<bool> {
-        let loader = ctx.data_unchecked::<DataLoader<PlaylistTracksCountLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<PlaylistTracksCountLoader>>();
 
         let count = loader.load_one(self.id).await?.unwrap_or(0);
 
@@ -73,7 +75,7 @@ impl Playlist {
     }
 
     async fn user(&self, ctx: &Context<'_>) -> Result<User> {
-        let loader = ctx.data_unchecked::<DataLoader<UserLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<UserLoader>>();
 
         Ok(loader
             .load_one(self.user_id)
@@ -85,20 +87,47 @@ impl Playlist {
     async fn tracks(
         &self,
         ctx: &Context<'_>,
+        pagination: Option<PaginationInput>,
         filter: Option<PlaylistTracksFilterInput>,
         sort: Option<Vec<PlaylistTrackSort>>,
-    ) -> Result<Vec<PlaylistTrack>> {
-        let loader = ctx.data_unchecked::<DataLoader<PlaylistTracksLoader>>();
+    ) -> Result<Connection<OpaqueCursor<PaginationCursor>, PlaylistTrack, EmptyFields, EmptyFields>> {
+        if let Some(pagination) = &pagination {
+            pagination.validate(ctx).await.extend()?;
+        }
 
-        let models = loader
-            .load_one(PlaylistTracksLoaderKey {
-                key: self.id,
-                query: PlaylistTracksLoaderQuery { filter, sort },
-            })
-            .await?
-            .unwrap_or_default();
+        let filter = filter.unwrap_or(PlaylistTracksFilterInput {
+            entry_id: None,
+            video_id: None,
+        });
 
-        Ok(models.into_iter().map(PlaylistTrack::from).collect())
+        let query = Track::query()
+            .filter(Track::playlist_id.eq(self.id))
+            .filter(Track::entry_id.is_not_null())
+            .filter(Track::video_id.is_not_null())
+            .filter(filter.entry_id.map(|id| Track::entry_id.eq(id)))
+            .filter(filter.video_id.map(|id| Track::video_id.eq(id)));
+
+        let mut cursor_sorts = sort
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(PlaylistTrackSort::cursor_sort)
+            .collect::<Vec<_>>();
+
+        if !cursor_sorts.iter().any(|sort| {
+            matches!(
+                &sort.key,
+                CursorSortKey::Column(column)
+                    if *column == Track::id.name()
+            )
+        }) {
+            cursor_sorts.push(CursorSort {
+                key: CursorSortKey::Column(Track::id.name()),
+                order: Direction::Asc,
+            });
+        }
+
+        cursor_paginate(query, ctx, cursor_sorts, pagination).await
     }
 
     async fn permissions(&self, _ctx: &Context<'_>) -> PlaylistPermissions {
@@ -108,8 +137,8 @@ impl Playlist {
     }
 }
 
-impl From<playlist::Model> for Playlist {
-    fn from(model: playlist::Model) -> Self {
+impl From<PlaylistModel> for Playlist {
+    fn from(model: PlaylistModel) -> Self {
         Self {
             model: model.clone(),
             hashid: model.hashid.unwrap(),
@@ -124,47 +153,32 @@ impl From<playlist::Model> for Playlist {
 }
 
 struct PlaylistPermissions {
-    playlist: playlist::Model,
+    playlist: PlaylistModel,
 }
 
 #[Object]
 impl PlaylistPermissions {
-    async fn can_update(&self, ctx: &Context<'_>) -> bool {
-        let Some(user) = ctx.data_opt::<CurrentUser>() else {
-            return false;
+    async fn can_update(&self, ctx: &Context<'_>) -> Result<bool> {
+        let Some(user) = ctx.data::<Auth<UserModel>>()?.user().await? else {
+            return Ok(false);
         };
 
-        match PlaylistPolicy::check(Some(&user), PolicyAction::Update, Some(&self.playlist))
-            .authorize()
-        {
-            Ok(_) => true,
-            Err(_) => false,
-        }
+        Ok(user.can(PlaylistPolicy::update, &self.playlist).await?)
     }
 
-    async fn can_delete(&self, ctx: &Context<'_>) -> bool {
-        let Some(user) = ctx.data_opt::<CurrentUser>() else {
-            return false;
+    async fn can_delete(&self, ctx: &Context<'_>) -> Result<bool> {
+        let Some(user) = ctx.data::<Auth<UserModel>>()?.user().await? else {
+            return Ok(false);
         };
 
-        match PlaylistPolicy::check(Some(&user), PolicyAction::Delete, Some(&self.playlist))
-            .authorize()
-        {
-            Ok(_) => true,
-            Err(_) => false,
-        }
+        Ok(user.can(PlaylistPolicy::delete, &self.playlist).await?)
     }
 
-    async fn can_reorder_tracks(&self, ctx: &Context<'_>) -> bool {
-        let Some(user) = ctx.data_opt::<CurrentUser>() else {
-            return false;
+    async fn can_reorder_tracks(&self, ctx: &Context<'_>) -> Result<bool> {
+        let Some(user) = ctx.data::<Auth<UserModel>>()?.user().await? else {
+            return Ok(false);
         };
 
-        match PlaylistTrackPolicy::check(Some(&user), PolicyAction::Update, Some(&self.playlist))
-            .authorize()
-        {
-            Ok(_) => true,
-            Err(_) => false,
-        }
+        Ok(user.can(PlaylistTrackPolicy::update, &self.playlist).await?)
     }
 }

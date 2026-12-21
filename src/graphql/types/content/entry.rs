@@ -1,15 +1,15 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
-use crate::entities::content::entry;
+use crate::graphql::loaders::content::entry::entry_resources::EntryResourcesLoader;
 use crate::graphql::loaders::content::entry::entry_videos::EntryVideosLoader;
 use crate::graphql::loaders::content::global::theme::ThemeLoader;
-use crate::graphql::types::content::entry_video::{
-    EntryVideoConnection, EntryVideoEdge, EntryVideoEdgeFields,
-};
+use crate::graphql::loaders::loaders::SharedDataLoader;
+use crate::graphql::types::content::entry_video::{EntryVideoConnection, EntryVideoEdge, EntryVideoEdgeFields};
+use crate::graphql::types::content::resource::ExternalResource;
 use crate::graphql::types::content::theme::Theme;
 use crate::graphql::types::content::video::Video;
+use crate::models::content::{DraftEntry as DraftEntryModel, Entry as EntryModel};
 
 /// Represents a version of a theme.
 ///
@@ -40,30 +40,26 @@ pub struct Entry {
 #[ComplexObject]
 impl Entry {
     async fn theme(&self, ctx: &Context<'_>) -> Result<Theme> {
-        let loader = ctx.data_unchecked::<DataLoader<ThemeLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ThemeLoader>>();
 
-        let theme = loader
-            .load_one(self.theme_id)
-            .await?
-            .ok_or("Theme not found")?;
+        let theme = loader.load_one(self.theme_id).await?.ok_or("Theme not found")?;
 
         Ok(theme.into())
+    }
+
+    async fn resources(&self, ctx: &Context<'_>) -> Result<Vec<ExternalResource>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<EntryResourcesLoader>>();
+
+        let models = loader.load_one(self.id).await?.unwrap_or_default();
+
+        Ok(models.into_iter().map(ExternalResource::from).collect())
     }
 
     async fn videos(
         &self,
         ctx: &Context<'_>,
-    ) -> Result<
-        Connection<
-            u64,
-            Video,
-            EmptyFields,
-            EntryVideoEdgeFields,
-            EntryVideoConnection,
-            EntryVideoEdge,
-        >,
-    > {
-        let loader = ctx.data_unchecked::<DataLoader<EntryVideosLoader>>();
+    ) -> Result<Connection<u64, Video, EmptyFields, EntryVideoEdgeFields, EntryVideoConnection, EntryVideoEdge>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<EntryVideosLoader>>();
 
         let rows = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -85,8 +81,8 @@ impl Entry {
     }
 }
 
-impl From<entry::Model> for Entry {
-    fn from(model: entry::Model) -> Self {
+impl From<EntryModel> for Entry {
+    fn from(model: EntryModel) -> Self {
         Self {
             id: model.id,
             theme_id: model.theme_id,
@@ -96,6 +92,29 @@ impl From<entry::Model> for Entry {
             nsfw: model.nsfw,
             spoiler: model.spoiler,
             tracks_count: model.tracks_count,
+            version: model.version,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftEntry {
+    pub id: u64,
+    pub episodes: Option<String>,
+    pub notes: Option<String>,
+    pub nsfw: Option<bool>,
+    pub spoiler: Option<bool>,
+    pub version: Option<i32>,
+}
+
+impl From<DraftEntryModel> for DraftEntry {
+    fn from(model: DraftEntryModel) -> Self {
+        Self {
+            id: model.id,
+            episodes: model.episodes,
+            notes: model.notes,
+            nsfw: model.nsfw,
+            spoiler: model.spoiler,
             version: model.version,
         }
     }

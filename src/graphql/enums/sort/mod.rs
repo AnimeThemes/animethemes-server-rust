@@ -1,15 +1,18 @@
-use sea_orm::{EntityTrait, Select};
+use laravel::db::Builder;
+use laravel::model::Model;
 
 use crate::graphql::cursor::CursorSort;
 
 pub mod content;
 pub mod document;
 pub mod list;
+pub mod submission;
 pub mod user;
 
 pub trait GraphQLSort {
-    type Entity: EntityTrait;
+    type Model: Model;
 
-    fn cursor_sort(&self) -> Option<CursorSort<<Self::Entity as EntityTrait>::Column>>;
-    fn apply_sort(&self, query: Select<Self::Entity>) -> Select<Self::Entity>;
+    fn cursor_sort(&self) -> Option<CursorSort>;
+
+    fn apply_sort(&self, query: Builder<Self::Model>) -> Builder<Self::Model>;
 }

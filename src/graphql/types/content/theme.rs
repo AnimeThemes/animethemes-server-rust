@@ -1,19 +1,19 @@
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
-use crate::entities::content::theme;
 use crate::enums::LocalizedEnum;
-use crate::enums::content::themetype::ThemeType;
-use crate::graphql::loaders::content::anime::theme_entries::ThemeEntriesLoader;
+use crate::enums::content::ThemeType;
 use crate::graphql::loaders::content::global::anime::AnimeLoader;
 use crate::graphql::loaders::content::global::song::SongLoader;
 use crate::graphql::loaders::content::global::themegroup::ThemeGroupLoader;
+use crate::graphql::loaders::content::theme::theme_entries::ThemeEntriesLoader;
 use crate::graphql::loaders::content::theme::theme_staffs::ThemeStaffsLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::anime::Anime;
 use crate::graphql::types::content::entry::Entry;
 use crate::graphql::types::content::song::Song;
 use crate::graphql::types::content::theme_staff::ThemeStaff;
 use crate::graphql::types::content::themegroup::ThemeGroup;
+use crate::models::content::{DraftTheme as DraftThemeModel, Theme as ThemeModel};
 
 /// Represents an OP or ED sequence for an anime.
 ///
@@ -42,18 +42,15 @@ pub struct Theme {
 #[ComplexObject]
 impl Theme {
     async fn anime(&self, ctx: &Context<'_>) -> Result<Anime> {
-        let loader = ctx.data_unchecked::<DataLoader<AnimeLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeLoader>>();
 
-        let anime = loader
-            .load_one(self.anime_id)
-            .await?
-            .ok_or("Anime not found")?;
+        let anime = loader.load_one(self.anime_id).await?.ok_or("Anime not found")?;
 
         Ok(anime.into())
     }
 
     async fn entries(&self, ctx: &Context<'_>) -> Result<Vec<Entry>> {
-        let loader = ctx.data_unchecked::<DataLoader<ThemeEntriesLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ThemeEntriesLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -65,7 +62,7 @@ impl Theme {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<SongLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<SongLoader>>();
 
         Ok(loader.load_one(song_id).await?.map(Into::into))
     }
@@ -75,13 +72,13 @@ impl Theme {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<ThemeGroupLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ThemeGroupLoader>>();
 
         Ok(loader.load_one(group_id).await?.map(Into::into))
     }
 
     async fn staff(&self, ctx: &Context<'_>) -> Result<Vec<ThemeStaff>> {
-        let loader = ctx.data_unchecked::<DataLoader<ThemeStaffsLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ThemeStaffsLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -89,8 +86,8 @@ impl Theme {
     }
 }
 
-impl From<theme::Model> for Theme {
-    fn from(model: theme::Model) -> Self {
+impl From<ThemeModel> for Theme {
+    fn from(model: ThemeModel) -> Self {
         Self {
             id: model.id,
             anime_id: model.anime_id,
@@ -100,6 +97,25 @@ impl From<theme::Model> for Theme {
             slug: model.slug,
             r#type: model.r#type,
             type_localized: model.r#type.localize().to_string(),
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftTheme {
+    pub id: u64,
+    pub sequence: Option<i32>,
+    pub slug: Option<String>,
+    pub r#type: Option<ThemeType>,
+}
+
+impl From<DraftThemeModel> for DraftTheme {
+    fn from(model: DraftThemeModel) -> Self {
+        Self {
+            id: model.id,
+            sequence: model.sequence,
+            slug: model.slug,
+            r#type: model.r#type,
         }
     }
 }

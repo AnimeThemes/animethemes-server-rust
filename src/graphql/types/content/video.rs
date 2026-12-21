@@ -1,22 +1,19 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
-use crate::entities::content::video::{self};
 use crate::enums::LocalizedEnum;
-use crate::enums::content::videooverlap::VideoOverlap;
-use crate::enums::content::videosource::VideoSource;
+use crate::enums::content::{VideoOverlap, VideoSource};
 use crate::graphql::loaders::content::global::audio::AudioLoader;
 use crate::graphql::loaders::content::video::video_entries::VideoThemeEntriesLoader;
 use crate::graphql::loaders::content::video::video_script::VideoScriptLoader;
 use crate::graphql::loaders::content::video::video_tracks::VideoTracksLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::audio::Audio;
 use crate::graphql::types::content::entry::Entry;
-use crate::graphql::types::content::entry_video::{
-    EntryVideoEdgeFields, VideoEntryConnection, VideoEntryEdge,
-};
+use crate::graphql::types::content::entry_video::{EntryVideoEdgeFields, VideoEntryConnection, VideoEntryEdge};
 use crate::graphql::types::content::videoscript::VideoScript;
 use crate::graphql::types::list::track::PlaylistTrack;
+use crate::models::content::Video as VideoModel;
 
 /// Represents a WebM of a theme.
 ///
@@ -67,17 +64,8 @@ impl Video {
     async fn entries(
         &self,
         ctx: &Context<'_>,
-    ) -> Result<
-        Connection<
-            u64,
-            Entry,
-            EmptyFields,
-            EntryVideoEdgeFields,
-            VideoEntryConnection,
-            VideoEntryEdge,
-        >,
-    > {
-        let loader = ctx.data_unchecked::<DataLoader<VideoThemeEntriesLoader>>();
+    ) -> Result<Connection<u64, Entry, EmptyFields, EntryVideoEdgeFields, VideoEntryConnection, VideoEntryEdge>> {
+        let loader = ctx.data_unchecked::<SharedDataLoader<VideoThemeEntriesLoader>>();
 
         let rows = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -103,13 +91,13 @@ impl Video {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<AudioLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<AudioLoader>>();
 
         Ok(loader.load_one(audio_id).await?.map(Into::into))
     }
 
     async fn videoscript(&self, ctx: &Context<'_>) -> Result<Option<VideoScript>> {
-        let loader = ctx.data_unchecked::<DataLoader<VideoScriptLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<VideoScriptLoader>>();
 
         let script = loader.load_one(self.id).await?;
 
@@ -117,7 +105,7 @@ impl Video {
     }
 
     async fn tracks(&self, ctx: &Context<'_>) -> Result<Vec<PlaylistTrack>> {
-        let loader = ctx.data_unchecked::<DataLoader<VideoTracksLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<VideoTracksLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -125,14 +113,14 @@ impl Video {
     }
 }
 
-impl From<video::Model> for Video {
-    fn from(model: video::Model) -> Self {
+impl From<VideoModel> for Video {
+    fn from(model: VideoModel) -> Self {
         Self {
             id: model.id,
             audio_id: model.audio_id,
             basename: model.basename.clone(),
             filename: model.filename.clone(),
-            link: model.link(),
+            link: model.link().ok().unwrap_or_default(),
             lyrics: model.lyrics,
             mimetype: model.mimetype.clone(),
             nc: model.nc,

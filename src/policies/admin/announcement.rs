@@ -1,88 +1,64 @@
-use crate::entities::admin::announcement;
-use crate::entities::auth::role::Roles;
-use crate::middlewares::current_user::CurrentUser;
-use crate::policies::{Policy, PolicyAction, PolicyResponse, has_any_role};
+use laravel::auth::{Access, policy};
+use laravel::time::Dates;
+use spatie_permission::HasRoles;
+
+use crate::models::admin::Announcement;
+use crate::models::auth::{Roles, User};
+use crate::policies::has_any_role;
 
 pub struct AnnouncementPolicy;
 
-impl Policy<&announcement::Model> for AnnouncementPolicy {
-    fn before(user: Option<&CurrentUser>, action: &PolicyAction) -> Option<PolicyResponse> {
-        if let Some(before) = <Self as Policy<&announcement::Model>>::global_before(user, action) {
-            return Some(before);
+#[policy]
+impl AnnouncementPolicy {
+    fn before(user: &User, _ability: &str) -> Option<bool> {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Some(true);
         }
 
         None
     }
 
-    fn authorize(
-        user: Option<&CurrentUser>,
-        action: &PolicyAction,
-        model: Option<&announcement::Model>,
-    ) -> PolicyResponse {
-        match action {
-            PolicyAction::ViewAny => Self::view_any(),
-            PolicyAction::View => Self::view(user, model.expect("Model expected")),
-            PolicyAction::Create => Self::create(user.expect("Unauthenticated")),
-            PolicyAction::Update => Self::update(
-                user.expect("Unauthenticated"),
-                model.expect("Model expected"),
-            ),
-            PolicyAction::Delete => Self::delete(
-                user.expect("Unauthenticated"),
-                model.expect("Model expected"),
-            ),
-        }
-    }
-}
-
-impl AnnouncementPolicy {
-    fn view_any() -> PolicyResponse {
-        PolicyResponse::Allow
+    pub fn view_any(_user: Option<&User>) -> Access {
+        Access::allow()
     }
 
-    fn view(_user: Option<&CurrentUser>, announcement: &announcement::Model) -> PolicyResponse {
+    pub fn view(_user: Option<&User>, announcement: &Announcement) -> Access {
         if let Some(start_at) = &announcement.start_at {
-            if time::OffsetDateTime::now_utc() < *start_at {
-                return PolicyResponse::DenyAsNotFound;
+            if start_at.is_future() {
+                return Access::deny_as_not_found();
             }
         }
 
         if let Some(end_at) = &announcement.end_at {
-            if time::OffsetDateTime::now_utc() > *end_at {
-                return PolicyResponse::DenyAsNotFound;
+            if end_at.is_past() {
+                return Access::deny_as_not_found();
             }
         }
 
-        PolicyResponse::Allow
+        Access::allow()
     }
 
-    fn create(user: &CurrentUser) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn create(user: &User) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Admin]).await? {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::Deny
+        Ok(Access::deny_with_status(403))
     }
 
-    fn update(user: &CurrentUser, _announcement: &announcement::Model) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn update(user: &User, _announcement: &Announcement) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Admin]).await? {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyAsNotFound
+        Ok(Access::deny_as_not_found())
     }
 
-    fn delete(user: &CurrentUser, _announcement: &announcement::Model) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn delete(user: &User, _announcement: &Announcement) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Admin]).await? {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyAsNotFound
+        Ok(Access::deny_as_not_found())
     }
 }

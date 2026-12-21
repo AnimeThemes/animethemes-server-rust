@@ -1,14 +1,12 @@
-use async_graphql::{Context, Error, Object, Result, ResultExt};
-use loco_rs::app::AppContext;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use async_graphql::{Context, Object, Result, ResultExt};
+use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::resource::{SaveResourceAction, SaveResourceInput};
-use crate::entities::content::resource;
-use crate::graphql::types::content::resource::ExternalResource;
-use crate::middlewares::current_user::CurrentUser;
+use crate::graphql::types::content::SavedContent;
+use crate::models::auth::User;
+use crate::models::content::Resource as ResourceModel;
 use crate::policies::content::resource::ResourcePolicy;
-use crate::policies::{Policy, PolicyAction};
 
 #[derive(Default)]
 pub struct ResourceMutation;
@@ -20,61 +18,39 @@ impl ResourceMutation {
         ctx: &Context<'_>,
         id: Option<u64>,
         input: SaveResourceInput,
-    ) -> Result<ExternalResource> {
+    ) -> Result<SavedContent> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
+            .extend()?;
 
-        let db = ctx.data::<DatabaseConnection>()?;
+        let id = SaveResourceAction::save(id, input, &user).await.extend()?;
 
-        let model = if let Some(id) = id {
-            Some(
-                resource::Entity::find_by_id(id)
-                    .one(db)
-                    .await?
-                    .ok_or_else(|| Error::from(AppError::NotFound))?,
-            )
-        } else {
-            None
-        };
-
-        if let Some(resource) = &model {
-            ResourcePolicy::check(Some(user), PolicyAction::Update, Some(resource))
-                .authorize()
-                .extend()?;
-        } else {
-            ResourcePolicy::check(Some(user), PolicyAction::Create, None)
-                .authorize()
-                .extend()?;
-        }
-
-        let resource =
-            SaveResourceAction::save(ctx.data_unchecked::<AppContext>(), model, input, &user)
-                .await
-                .extend()?;
-
-        Ok(resource.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_resource(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let resource = resource::Entity::find_by_id(id)
-            .one(db)
+            .data::<Auth<User>>()?
+            .user()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
-
-        ResourcePolicy::check(Some(user), PolicyAction::Delete, Some(&resource))
-            .authorize()
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        SaveResourceAction::delete(ctx.data_unchecked::<AppContext>(), resource, &user)
+        let resource = ResourceModel::query()
+            .find(id)
+            .await?
+            .ok_or(AppError::NotFound)
+            .extend()?;
+
+        user.authorize(ResourcePolicy::delete, &resource)
             .await
+            .map_err(AppError::from)
             .extend()?;
+
+        SaveResourceAction::delete(resource, &user).await.extend()?;
 
         Ok(true)
     }

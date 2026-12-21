@@ -1,25 +1,21 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use laravel::model::MorphType;
 
-use crate::entities::content::resource;
-use crate::scopes::without_trashed;
+use crate::models::content::{Resource, Song};
 
-pub struct SongResourcesLoader {
-    pub db: DatabaseConnection,
-}
+pub struct SongResourcesLoader {}
 
 impl Loader<u64> for SongResourcesLoader {
-    type Value = Vec<resource::Model>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<Resource>;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = resource::Entity::find()
-            .filter(without_trashed::<resource::Entity>())
-            .filter(resource::Column::ResourceableType.eq(resource::ResourceableType::Song))
-            .filter(resource::Column::ResourceableId.is_in(keys))
-            .all(&self.db)
+        let models = Resource::query()
+            .filter(Resource::resourceable_type.eq(MorphType::of::<Song>()))
+            .filter(Resource::resourceable_id.is_in(keys))
+            .get()
             .await?;
 
         let mut result: HashMap<u64, Self::Value> = HashMap::new();

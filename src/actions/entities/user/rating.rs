@@ -1,21 +1,20 @@
 use async_graphql::InputObject;
-use loco_rs::app::AppContext;
-use sea_orm::ActiveValue::Set;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, SelectExt};
-use sea_query::OnConflict;
-use validator::{ValidationError, ValidationErrors};
+use laravel::validation::Validate;
 
 use crate::AppError;
-use crate::entities::content::entry;
-use crate::entities::user::rating;
+use crate::models::auth::User;
+use crate::models::content::Entry;
+use crate::models::user::Rating;
 
-#[derive(InputObject)]
+#[derive(InputObject, Validate)]
 #[graphql(name = "RateEntryInput")]
 pub struct RateEntryActionParameters {
     #[graphql(skip)]
+    #[validate(exists(Entry::id))]
     pub entry_id: u64,
 
     #[graphql(skip)]
+    #[validate(exists(User::id))]
     pub user_id: u64,
 
     /// The score to rate the entry with.
@@ -25,72 +24,25 @@ pub struct RateEntryActionParameters {
 pub struct RatingAction;
 
 impl RatingAction {
-    async fn validate(
-        db: &DatabaseConnection,
-        params: &RateEntryActionParameters,
-    ) -> Result<(), AppError> {
-        let exists = entry::Entity::find_by_id(params.entry_id)
-            .exists(db)
-            .await?;
+    pub async fn rate_entry(input: RateEntryActionParameters) -> Result<Option<Rating>, AppError> {
+        let condition = Rating::entry_id.eq(input.entry_id) & Rating::user_id.eq(input.user_id);
 
-        if !exists {
-            let mut errors = ValidationErrors::new();
-
-            errors.add(
-                "entry_id",
-                ValidationError::new("not_found").with_message("The entry does not exist.".into()),
-            );
-
-            return Err(AppError::Validation(errors));
-        }
-
-        Ok(())
-    }
-
-    pub async fn rate_entry(
-        ctx: &AppContext,
-        params: RateEntryActionParameters,
-    ) -> Result<Option<rating::Model>, AppError> {
-        Self::validate(&ctx.db, &params).await?;
-
-        match params.score {
+        match input.score {
             Some(score) => {
-                let model = rating::ActiveModel {
-                    entry_id: Set(params.entry_id),
-                    user_id: Set(params.user_id),
-                    score: Set(score),
-                    ..Default::default()
-                };
-
-                let model = rating::Entity::insert(model)
-                    .on_conflict(
-                        OnConflict::columns([rating::Column::EntryId, rating::Column::UserId])
-                            .update_column(rating::Column::Score)
-                            .to_owned(),
-                    )
-                    .exec_with_returning(&ctx.db)
-                    .await?;
+                let model = Rating::update_or_create(condition, Rating::create().score(score)).await?;
 
                 Ok(Some(model))
             }
-
             None => {
-                rating::Entity::delete_many()
-                    .filter(rating::Column::UserId.eq(params.user_id))
-                    .filter(rating::Column::EntryId.eq(params.entry_id))
-                    .exec(&ctx.db)
-                    .await?;
+                Rating::query().filter(condition).delete().await?;
 
                 Ok(None)
             }
         }
     }
 
-    pub async fn delete_all(ctx: &AppContext, user_id: u64) -> Result<(), AppError> {
-        rating::Entity::delete_many()
-            .filter(rating::Column::UserId.eq(user_id))
-            .exec(&ctx.db)
-            .await?;
+    pub async fn delete_all(user_id: u64) -> Result<(), AppError> {
+        Rating::query().filter(Rating::user_id.eq(user_id)).delete().await?;
 
         Ok(())
     }

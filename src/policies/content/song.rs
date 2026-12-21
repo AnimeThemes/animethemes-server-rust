@@ -1,76 +1,60 @@
-use crate::entities::auth::role::Roles;
-use crate::entities::content::song;
-use crate::middlewares::current_user::CurrentUser;
-use crate::policies::{Policy, PolicyAction, PolicyResponse, has_any_role};
+use laravel::auth::{Access, policy};
+use spatie_permission::HasRoles;
+
+use crate::models::auth::{Roles, User};
+use crate::models::content::Song;
+use crate::policies::has_any_role;
 
 pub struct SongPolicy;
 
-impl Policy<&song::Model> for SongPolicy {
-    fn before(user: Option<&CurrentUser>, action: &PolicyAction) -> Option<PolicyResponse> {
-        if let Some(before) = <Self as Policy<&song::Model>>::global_before(user, action) {
-            return Some(before);
+#[policy]
+impl SongPolicy {
+    fn before(user: &User, _ability: &str) -> Option<bool> {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Some(true);
         }
 
         None
     }
 
-    fn authorize(
-        user: Option<&CurrentUser>,
-        action: &PolicyAction,
-        model: Option<&song::Model>,
-    ) -> PolicyResponse {
-        match action {
-            PolicyAction::ViewAny => Self::view_any(),
-            PolicyAction::View => Self::view(user, model.expect("Model expected")),
-            PolicyAction::Create => Self::create(user.expect("Unauthenticated")),
-            PolicyAction::Update => Self::update(
-                user.expect("Unauthenticated"),
-                model.expect("Model expected"),
-            ),
-            PolicyAction::Delete => Self::delete(
-                user.expect("Unauthenticated"),
-                model.expect("Model expected"),
-            ),
-        }
-    }
-}
-
-impl SongPolicy {
-    fn view_any() -> PolicyResponse {
-        PolicyResponse::Allow
+    pub fn view_any(_user: Option<&User>) -> Access {
+        Access::allow()
     }
 
-    fn view(_user: Option<&CurrentUser>, _song: &song::Model) -> PolicyResponse {
-        PolicyResponse::Allow
+    pub fn view(_user: Option<&User>, _song: &Song) -> Access {
+        Access::allow()
     }
 
-    fn create(user: &CurrentUser) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn create(user: &User) -> laravel::Result<Access> {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::Deny
+        Ok(Access::deny_with_status(403))
     }
 
-    fn update(user: &CurrentUser, _song: &song::Model) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn update(user: &User, _song: &Song) -> laravel::Result<Access> {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyAsNotFound
+        Ok(Access::deny_as_not_found())
     }
 
-    fn delete(user: &CurrentUser, _song: &song::Model) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn delete(user: &User, _song: &Song) -> laravel::Result<Access> {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyAsNotFound
+        Ok(Access::deny_as_not_found())
     }
 }

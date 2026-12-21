@@ -1,47 +1,32 @@
-use loco_rs::app::AppContext;
-use sea_orm::ActiveValue::Set;
-use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter};
-use sha2::{Digest, Sha256};
+use laravel::auth::{Passwords, ResetPasswordEmail};
+use laravel::http::client::reqwest::Url;
+use laravel::mail;
 
 use crate::AppError;
-use crate::entities::auth::password_reset_tokens;
-use crate::entities::auth::user::{self};
-use crate::mail::mailer::Mail;
-use crate::mail::messages::Messages;
+use crate::config::client::ClientConfig;
+use crate::models::auth::User;
 
 pub struct ForgotPassword;
 
 impl ForgotPassword {
-    fn hash_token(token: &str) -> String {
-        hex::encode(Sha256::digest(token.as_bytes()))
-    }
+    pub async fn send_reset_password_email(passwords: &Passwords<User>, email: String) -> Result<(), AppError> {
+        let config = laravel::config();
+        let config = config.section::<ClientConfig>();
 
-    pub async fn send_reset_password_email(
-        ctx: &AppContext,
-        email: String,
-    ) -> Result<(), AppError> {
-        let user = user::Entity::find_by_email(&email).one(&ctx.db).await?;
+        passwords
+            .send_reset_link_with(&email, async |user, token| {
+                let mut url = Url::parse(&config.client_reset_password_url)?;
 
-        if let Some(user) = user {
-            password_reset_tokens::Entity::delete_many()
-                .filter(password_reset_tokens::Column::Email.eq(&user.email))
-                .exec(&ctx.db)
-                .await?;
+                url.query_pairs_mut().append_pair("token", &token);
 
-            let token = uuid::Uuid::new_v4().to_string();
-
-            password_reset_tokens::ActiveModel {
-                email: Set(user.email.clone()),
-                token: Set(Self::hash_token(&token)),
-                ..Default::default()
-            }
-            .insert(&ctx.db)
+                mail::to(&user)
+                    .queue(ResetPasswordEmail {
+                        url: url.to_string(),
+                        token,
+                    })
+                    .await
+            })
             .await?;
-
-            let message = Messages::reset_password_email(&user.name, &user.email, &token);
-
-            Mail::send(message).await?;
-        }
 
         Ok(())
     }

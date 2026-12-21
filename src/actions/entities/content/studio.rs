@@ -1,109 +1,76 @@
 use async_graphql::InputObject;
-use loco_rs::app::AppContext;
-use sea_orm::{ActiveModelTrait, ModelTrait, TryIntoModel};
-use validator::Validate;
+use laravel::auth::Authorizable;
+use laravel::validation::Validate;
 
-use crate::actions::entities::{optional, optional_string};
-use crate::entities::content::studio;
-use crate::events::content::studio_created::StudioCreated;
-use crate::events::content::studio_deleting::StudioDeleting;
-use crate::events::content::studio_updated::StudioUpdated;
-use crate::middlewares::current_user::CurrentUser;
-use crate::rules::validate_required_string;
-use crate::{AppError, events};
+use crate::AppError;
+use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
+use crate::models::auth::User;
+use crate::models::content::{DraftStudio, Studio};
+use crate::policies::content::studio::StudioPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveStudioInput")]
 pub struct SaveStudioInput {
-    #[validate(length(
-        min = 1,
-        max = 192,
-        message = "The name must be between 1 and 192 characters."
-    ))]
+    #[graphql(skip)]
+    pub id: Option<u64>,
+
+    #[validate(required_without(id), min_length(1), max_length(192))]
     pub name: Option<String>,
 
-    #[validate(length(
-        min = 1,
-        max = 192,
-        message = "The slug must be between 1 and 192 characters."
-    ))]
+    #[validate(required_without(id), min_length(1), max_length(192))]
     pub slug: Option<String>,
 }
 
 pub struct SaveStudioAction;
 
 impl SaveStudioAction {
-    pub async fn save(
-        ctx: &AppContext,
-        studio: Option<studio::Model>,
-        input: SaveStudioInput,
-        user: &CurrentUser,
-    ) -> Result<studio::Model, AppError> {
-        let mut errors = input.validate().err().unwrap_or_default();
+    pub async fn save(id: Option<u64>, mut input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
-        if studio.is_none() {
-            validate_required_string(
-                &mut errors,
-                "name",
-                input.name.as_deref(),
-                "The name is required.",
-            );
+        input.validate().await.map_err(AppError::from)?;
+
+        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
         }
 
-        if !errors.is_empty() {
-            return Err(AppError::Validation(errors));
-        }
-
-        let old_studio = studio.as_ref().cloned();
-
-        let studio = studio::ActiveModel {
-            id: optional(studio.as_ref().map(|s| s.id)),
-            name: optional_string(input.name),
-            slug: optional_string(input.slug),
-            ..Default::default()
+        let model = match id {
+            Some(id) => Some(Studio::find_or_fail(id).await?),
+            None => None,
         };
 
-        let studio = studio.save(&ctx.db).await?.try_into_model()?;
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
 
-        if let Some(old_studio) = old_studio {
-            events::dispatch(
-                ctx,
-                StudioUpdated {
-                    old_studio: old_studio,
-                    new_studio: studio.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        } else {
-            events::dispatch(
-                ctx,
-                StudioCreated {
-                    studio: studio.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        }
+    async fn save_submission(input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
+        authorize_submission(user).await?;
+
+        let draft = DraftStudio::create()
+            .name(input.name.as_deref())
+            .slug(input.slug.as_deref())
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(studio: Option<Studio>, input: SaveStudioInput, user: &User) -> Result<Studio, AppError> {
+        user.authorize(StudioPolicy::create, ()).await?;
+
+        let values = Studio::create()
+            .when_some(input.name, |b, v| b.name(v))
+            .when_some(input.slug, |b, v| b.slug(v));
+
+        let studio = match studio {
+            Some(studio) => Studio::update_or_create(Studio::id.eq(studio.id), values).await?,
+            None => values.await?,
+        };
 
         Ok(studio)
     }
 
-    pub async fn delete(
-        ctx: &AppContext,
-        studio: studio::Model,
-        user: &CurrentUser,
-    ) -> Result<(), AppError> {
-        events::dispatch(
-            ctx,
-            StudioDeleting {
-                studio: studio.clone(),
-                user: Some(user.clone()),
-            },
-        )
-        .await;
-
-        studio.delete(&ctx.db).await?;
+    pub async fn delete(studio: Studio, _user: &User) -> Result<(), AppError> {
+        studio.delete().await?;
 
         Ok(())
     }

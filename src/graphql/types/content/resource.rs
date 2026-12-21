@@ -1,9 +1,10 @@
 use async_graphql::{ComplexObject, Result, SimpleObject};
+use laravel::time::Timestamp;
 
-use crate::entities::content::resource::{self};
 use crate::enums::LocalizedEnum;
-use crate::enums::content::resourcesite::ResourceSite;
+use crate::enums::content::ResourceSite;
 use crate::graphql::utils::format_datetime;
+use crate::models::content::{DraftResource, Resource};
 
 /// Represents a site with supplementary information for another resource such as an anime or artist.
 ///
@@ -25,31 +26,25 @@ pub struct ExternalResource {
     pub r#as: Option<String>,
 
     #[graphql(skip)]
-    pub created_at: time::OffsetDateTime,
+    pub created_at: Timestamp,
     #[graphql(skip)]
-    pub updated_at: time::OffsetDateTime,
+    pub updated_at: Timestamp,
 }
 
 #[ComplexObject]
 impl ExternalResource {
     /// The date that the resource was created
-    async fn created_at(
-        &self,
-        #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
-    ) -> Result<String> {
+    async fn created_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
         format_datetime(&self.created_at, &format)
     }
 
-    async fn updated_at(
-        &self,
-        #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
-    ) -> Result<String> {
+    async fn updated_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
         format_datetime(&self.updated_at, &format)
     }
 }
 
-impl From<resource::Model> for ExternalResource {
-    fn from(model: resource::Model) -> Self {
+impl From<Resource> for ExternalResource {
+    fn from(model: Resource) -> Self {
         Self {
             id: model.id,
             external_id: model.external_id,
@@ -59,6 +54,27 @@ impl From<resource::Model> for ExternalResource {
             r#as: model.r#as,
             created_at: model.created_at,
             updated_at: model.updated_at,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftExternalResource {
+    pub id: u64,
+    pub external_id: Option<i32>,
+    pub link: Option<String>,
+    pub site: Option<ResourceSite>,
+    pub r#as: Option<String>,
+}
+
+impl From<DraftResource> for DraftExternalResource {
+    fn from(model: DraftResource) -> Self {
+        Self {
+            id: model.id,
+            external_id: model.external_id,
+            link: model.link,
+            site: model.site,
+            r#as: model.r#as,
         }
     }
 }

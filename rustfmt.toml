@@ -1,0 +1,7 @@
+max_width = 120
+use_small_heuristics = "Default"
+
+# Requires cargo +nightly fmt
+group_imports = "StdExternalCrate"
+imports_granularity = "Module"
+reorder_imports = true

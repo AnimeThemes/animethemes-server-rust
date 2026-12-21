@@ -1,27 +1,22 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QuerySelect};
 
-use crate::entities::list::track;
+use crate::models::list::Track;
 
-pub struct PlaylistTracksCountLoader {
-    pub db: DatabaseConnection,
-}
+pub struct PlaylistTracksCountLoader {}
 
 impl Loader<u64> for PlaylistTracksCountLoader {
     type Value = i64;
-    type Error = sea_orm::DbErr;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models: Vec<(u64, i64)> = track::Entity::find()
-            .select_only()
-            .column(track::Column::PlaylistId)
-            .column_as(track::Column::Id.count(), "count")
-            .filter(track::Column::PlaylistId.is_in(keys.iter().copied()))
-            .group_by(track::Column::PlaylistId)
-            .into_tuple()
-            .all(&self.db)
+        let models = Track::query()
+            .select_column(Track::playlist_id)
+            .add_select([Track::id.count().alias("count")])
+            .filter(Track::playlist_id.is_in(keys.to_vec()))
+            .group_by([Track::playlist_id])
+            .get::<(u64, i64)>()
             .await?;
 
         Ok(models.into_iter().collect())

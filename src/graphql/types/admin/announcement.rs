@@ -1,6 +1,6 @@
 use async_graphql::SimpleObject;
 
-use crate::entities::admin::announcement;
+use crate::models::admin::Announcement as AnnouncementModel;
 
 /// Represents a site-wide message to be broadcasted on the homepage.
 #[derive(SimpleObject)]
@@ -11,8 +11,8 @@ pub struct Announcement {
     pub content: String,
 }
 
-impl From<announcement::Model> for Announcement {
-    fn from(model: announcement::Model) -> Self {
+impl From<AnnouncementModel> for Announcement {
+    fn from(model: AnnouncementModel) -> Self {
         Self {
             id: model.id,
             content: model.content,

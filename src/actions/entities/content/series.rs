@@ -1,125 +1,87 @@
 use async_graphql::InputObject;
-use loco_rs::app::AppContext;
-use sea_orm::{ActiveModelTrait, ModelTrait, TryIntoModel};
-use validator::Validate;
+use laravel::auth::Authorizable;
+use laravel::validation::Validate;
+use serde::Deserialize;
 
-use crate::actions::entities::{optional, optional_string};
-use crate::entities::content::series;
-use crate::events::content::series_created::SeriesCreated;
-use crate::events::content::series_deleting::SeriesDeleting;
-use crate::events::content::series_updated::SeriesUpdated;
-use crate::middlewares::current_user::CurrentUser;
-use crate::rules::validate_required_string;
-use crate::{AppError, events};
+use crate::AppError;
+use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
+use crate::models::auth::User;
+use crate::models::content::{DraftSeries, Series};
+use crate::policies::content::series::SeriesPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveSeriesInput")]
 pub struct SaveSeriesInput {
-    #[validate(nested)]
+    #[graphql(skip)]
+    pub id: Option<u64>,
+
     pub title: Option<SeriesTitleInput>,
 
-    #[validate(length(
-        min = 1,
-        max = 192,
-        message = "The slug must be between 1 and 192 characters."
-    ))]
+    #[validate(min_length(1), max_length(192))]
     pub slug: Option<String>,
 }
 
-#[derive(InputObject, Validate, Default)]
+#[derive(InputObject, Validate, Default, Deserialize)]
 #[graphql(name = "SeriesTitleInput")]
 pub struct SeriesTitleInput {
-    #[validate(length(
-        min = 1,
-        max = 255,
-        message = "The romaji title must be between 1 and 255 characters."
-    ))]
+    #[validate(min_length(1), max_length(255))]
     pub romaji: Option<String>,
 }
 
 pub struct SaveSeriesAction;
 
 impl SaveSeriesAction {
-    pub async fn save(
-        ctx: &AppContext,
-        series: Option<series::Model>,
-        input: SaveSeriesInput,
-        user: &CurrentUser,
-    ) -> Result<series::Model, AppError> {
-        let mut errors = input.validate().err().unwrap_or_default();
+    pub async fn save(id: Option<u64>, mut input: SaveSeriesInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
-        if series.is_none() {
-            validate_required_string(
-                &mut errors,
-                "title.romaji",
-                input.title.as_ref().and_then(|t| t.romaji.as_deref()),
-                "The romaji title is required.",
-            );
+        input.validate().await.map_err(AppError::from)?;
 
-            validate_required_string(
-                &mut errors,
-                "slug",
-                input.slug.as_deref(),
-                "The slug is required.",
-            );
+        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
         }
 
-        if !errors.is_empty() {
-            return Err(AppError::Validation(errors));
-        }
-
-        let title = input.title.unwrap_or_default();
-
-        let old_series = series.as_ref().cloned();
-
-        let series = series::ActiveModel {
-            id: optional(series.as_ref().map(|s| s.id)),
-            title: optional_string(title.romaji),
-            slug: optional_string(input.slug),
-            ..Default::default()
+        let model = match id {
+            Some(id) => Some(Series::find_or_fail(id).await?),
+            None => None,
         };
 
-        let series = series.save(&ctx.db).await?.try_into_model()?;
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
 
-        if let Some(old_series) = old_series {
-            events::dispatch(
-                ctx,
-                SeriesUpdated {
-                    old_series: old_series,
-                    new_series: series.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        } else {
-            events::dispatch(
-                ctx,
-                SeriesCreated {
-                    series: series.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        }
+    async fn save_submission(input: SaveSeriesInput, user: &User) -> Result<u64, AppError> {
+        authorize_submission(user).await?;
+
+        let title = input.title.as_ref();
+
+        let draft = DraftSeries::create()
+            .title(title.and_then(|value| value.romaji.as_deref()))
+            .slug(input.slug.as_deref())
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(series: Option<Series>, input: SaveSeriesInput, user: &User) -> Result<Series, AppError> {
+        user.authorize(SeriesPolicy::create, ()).await?;
+
+        let title = input.title.as_ref();
+
+        let values = Series::create()
+            .when_some(title.and_then(|n| n.romaji.as_deref()), |b, v| b.title(v))
+            .when_some(input.slug, |b, v| b.slug(v));
+
+        let series = match series {
+            Some(series) => Series::update_or_create(Series::id.eq(series.id), values).await?,
+            None => values.await?,
+        };
 
         Ok(series)
     }
 
-    pub async fn delete(
-        ctx: &AppContext,
-        series: series::Model,
-        user: &CurrentUser,
-    ) -> Result<(), AppError> {
-        events::dispatch(
-            ctx,
-            SeriesDeleting {
-                series: series.clone(),
-                user: Some(user.clone()),
-            },
-        )
-        .await;
-
-        series.delete(&ctx.db).await?;
+    pub async fn delete(series: Series, _user: &User) -> Result<(), AppError> {
+        series.delete().await?;
 
         Ok(())
     }

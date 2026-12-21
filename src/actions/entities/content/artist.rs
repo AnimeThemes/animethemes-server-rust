@@ -1,146 +1,198 @@
 use async_graphql::InputObject;
-use loco_rs::app::AppContext;
-use sea_orm::{ActiveModelTrait, ActiveValue, ModelTrait, TryIntoModel};
-use validator::Validate;
+use laravel::auth::Authorizable;
+use laravel::db::Json;
+use laravel::feature;
+use laravel::validation::Validate;
+use serde::Deserialize;
 
-use crate::actions::entities::{optional, optional_string};
-use crate::entities::content::artist;
-use crate::events::content::artist_created::ArtistCreated;
-use crate::events::content::artist_deleting::ArtistDeleting;
-use crate::events::content::artist_updated::ArtistUpdated;
-use crate::middlewares::current_user::CurrentUser;
-use crate::rules::validate_required_string;
-use crate::{AppError, events};
+use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
+use crate::enums::{SubmissionStatus, SubmissionType};
+use crate::graphql::types::Sometimes;
+use crate::models::auth::User;
+use crate::models::content::{Artist, DraftArtist, Submission};
+use crate::policies::content::artist::ArtistPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
+use crate::{AppError, features};
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveArtistInput")]
 pub struct SaveArtistInput {
-    #[validate(nested)]
+    #[graphql(skip)]
+    pub id: Option<u64>,
+
     pub name: Option<ArtistNameInput>,
 
-    #[validate(length(
-        min = 1,
-        max = 255,
-        message = "The slug must be between 1 and 255 characters."
-    ))]
+    #[validate(min_length(1), max_length(255))]
     pub slug: Option<String>,
+
+    pub information: Sometimes<Option<String>>,
+
+    #[validate(min_length(1), max_length(5000))]
+    pub submission_sources: Option<String>,
+    pub submission_id: Option<u64>,
+    #[validate(max_length(5000))]
+    pub moderator_notes: Sometimes<Option<String>>,
+    pub moderator_id: Sometimes<Option<u64>>,
+    pub status: Option<SubmissionStatus>,
 }
 
-#[derive(Default, InputObject, Validate)]
+#[derive(Default, InputObject, Validate, Deserialize)]
 #[graphql(name = "ArtistNameInput")]
 pub struct ArtistNameInput {
-    #[validate(length(
-        min = 1,
-        max = 255,
-        message = "The main name must be between 1 and 255 characters."
-    ))]
+    #[validate(min_length(1), max_length(255))]
     pub main: Option<String>,
 
-    #[validate(length(
-        min = 1,
-        max = 255,
-        message = "The native name must be between 1 and 255 characters."
-    ))]
+    #[validate(min_length(1), max_length(255))]
     pub native: Option<String>,
 }
 
 pub struct SaveArtistAction;
 
 impl SaveArtistAction {
-    pub async fn save(
-        ctx: &AppContext,
-        artist: Option<artist::Model>,
-        input: SaveArtistInput,
-        user: &CurrentUser,
-    ) -> Result<artist::Model, AppError> {
-        let mut errors = input.validate().err().unwrap_or_default();
+    pub async fn save(id: Option<u64>, mut input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
-        if artist.is_none() {
-            let name = input.name.as_ref();
+        input.validate().await.map_err(AppError::from)?;
 
-            validate_required_string(
-                &mut errors,
-                "name.main",
-                name.and_then(|n| n.main.as_deref()),
-                "The name is required.",
-            );
-
-            validate_required_string(
-                &mut errors,
-                "name.native",
-                name.and_then(|n| n.native.as_deref()),
-                "The native name is required.",
-            );
-
-            validate_required_string(
-                &mut errors,
-                "slug",
-                input.slug.as_deref(),
-                "The slug is required.",
-            );
+        if let Some(submission_id) = input.submission_id {
+            return Self::review_submission(submission_id, input, user).await;
         }
 
-        if !errors.is_empty() {
-            return Err(AppError::Validation(errors));
+        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            if let (Some(id), Some(_)) = (id, input.submission_sources.as_ref()) {
+                return Self::create_submission(id, input, user).await;
+            }
+
+            return Self::save_submission(input, user).await;
         }
 
-        let old_artist = artist.as_ref().cloned();
-
-        let name = input.name.unwrap_or_default();
-
-        let artist = artist::ActiveModel {
-            id: optional(artist.as_ref().map(|a| a.id)),
-            name: optional_string(name.main),
-            name_native: match optional_string(name.native) {
-                ActiveValue::Set(value) => ActiveValue::Set(Some(value)),
-                ActiveValue::Unchanged(value) => ActiveValue::Unchanged(Some(value)),
-                ActiveValue::NotSet => ActiveValue::NotSet,
-            },
-            slug: optional_string(input.slug),
-            ..Default::default()
+        let model = match id {
+            Some(id) => Some(Artist::find_or_fail(id).await?),
+            None => None,
         };
 
-        let artist = artist.save(&ctx.db).await?.try_into_model()?;
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
 
-        if let Some(old_artist) = old_artist {
-            events::dispatch(
-                ctx,
-                ArtistUpdated {
-                    old_artist: old_artist,
-                    new_artist: artist.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        } else {
-            events::dispatch(
-                ctx,
-                ArtistCreated {
-                    artist: artist.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
+    async fn save_submission(input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+        authorize_submission(user).await?;
+
+        let name = input.name.as_ref();
+
+        let draft = DraftArtist::create()
+            .name(name.and_then(|value| value.main.as_deref()))
+            .name_native(name.and_then(|value| value.native.as_deref()))
+            .slug(input.slug.as_deref())
+            .when_defined(input.information, |b, v| b.information(v))
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    fn changed_fields(input: &SaveArtistInput) -> Vec<String> {
+        let name = input.name.as_ref();
+
+        [
+            ("name.main", name.is_some_and(|value| value.main.is_some())),
+            ("name.native", name.is_some_and(|value| value.native.is_some())),
+            ("slug", input.slug.is_some()),
+            ("information", !input.information.0.is_missing()),
+        ]
+        .into_iter()
+        .filter(|(_, changed)| *changed)
+        .map(|(field, _)| field.to_owned())
+        .collect()
+    }
+
+    async fn create_submission(id: u64, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+        if !feature::active(features::allow_submissions).await? {
+            return Err(AppError::ForbiddenWithMessage(
+                "Submissions are currently closed.".into(),
+            ));
         }
+
+        user.authorize(SubmissionPolicy::create, ()).await?;
+
+        Artist::find_or_fail(id).await?;
+
+        let changed_fields = Self::changed_fields(&input);
+
+        let tx = laravel::db::begin().await?;
+
+        let name = input.name.as_ref();
+
+        let draft = DraftArtist::create()
+            .name(name.and_then(|value| value.main.as_deref()))
+            .name_native(name.and_then(|value| value.native.as_deref()))
+            .slug(input.slug.as_deref())
+            .when_defined(input.information, |b, v| b.information(v))
+            .await?;
+
+        let submission = Submission::create()
+            .r#type(SubmissionType::Artist)
+            .artist_id(Some(id))
+            .artist_submission_id(Some(draft.id))
+            .changed_fields(Some(Json(changed_fields)))
+            .user_id(Some(user.id))
+            .sources(input.submission_sources.unwrap_or_default())
+            .status(SubmissionStatus::Pending)
+            .await?;
+
+        tx.commit().await?;
+
+        Ok(submission.id)
+    }
+
+    async fn review_submission(submission_id: u64, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
+        let mut submission = Submission::query()
+            .filter(Submission::id.eq(submission_id))
+            .filter(Submission::r#type.eq(SubmissionType::Artist))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+
+        user.authorize(SubmissionPolicy::update, &submission).await?;
+
+        submission
+            .update()
+            .when_some(input.status, |b, v| b.status(v))
+            .when_defined(input.moderator_id, |b, v| b.moderator_id(v))
+            .when_defined(input.moderator_notes, |b, v| b.moderator_notes(v))
+            .when_some(
+                input.status.filter(|status| *status != SubmissionStatus::Pending),
+                |b, _| b.finished_at(Some(laravel::now())),
+            )
+            .await?;
+
+        tx.commit().await?;
+
+        Ok(submission_id)
+    }
+
+    async fn save_published(artist: Option<Artist>, input: SaveArtistInput, user: &User) -> Result<Artist, AppError> {
+        user.authorize(ArtistPolicy::create, ()).await?;
+
+        let name = input.name.as_ref();
+
+        let values = Artist::create()
+            .when_some(name.and_then(|value| value.main.as_deref()), |b, v| b.name(v))
+            .when_some(name.and_then(|value| value.native.as_deref()), |b, v| b.name_native(v))
+            .when_some(input.slug, |b, v| b.slug(v))
+            .when_defined(input.information, |b, v| b.information(v));
+
+        let artist = match artist {
+            Some(artist) => Artist::update_or_create(Artist::id.eq(artist.id), values).await?,
+            None => values.await?,
+        };
 
         Ok(artist)
     }
 
-    pub async fn delete(
-        ctx: &AppContext,
-        artist: artist::Model,
-        user: &CurrentUser,
-    ) -> Result<(), AppError> {
-        events::dispatch(
-            ctx,
-            ArtistDeleting {
-                artist: artist.clone(),
-                user: Some(user.clone()),
-            },
-        )
-        .await;
-
-        artist.delete(&ctx.db).await?;
+    pub async fn delete(artist: Artist, _user: &User) -> Result<(), AppError> {
+        artist.delete().await?;
 
         Ok(())
     }

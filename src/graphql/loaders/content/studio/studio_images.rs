@@ -1,25 +1,21 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use laravel::model::MorphType;
 
-use crate::entities::content::image;
-use crate::scopes::without_trashed;
+use crate::models::content::{Image, Studio};
 
-pub struct StudioImagesLoader {
-    pub db: DatabaseConnection,
-}
+pub struct StudioImagesLoader {}
 
 impl Loader<u64> for StudioImagesLoader {
-    type Value = Vec<image::Model>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<Image>;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = image::Entity::find()
-            .filter(without_trashed::<image::Entity>())
-            .filter(image::Column::ImageableType.eq(image::ImageableType::Studio))
-            .filter(image::Column::ImageableId.is_in(keys))
-            .all(&self.db)
+        let models = Image::query()
+            .filter(Image::imageable_type.eq(MorphType::of::<Studio>()))
+            .filter(Image::imageable_id.is_in(keys))
+            .get()
             .await?;
 
         let mut result: HashMap<u64, Self::Value> = HashMap::new();

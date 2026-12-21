@@ -1,10 +1,9 @@
 use async_graphql::Enum;
-use sea_orm::sea_query::Expr;
-use sea_orm::{EntityTrait, Order, QueryOrder, Select};
+use laravel::db::{self, Builder, Direction};
 
-use crate::entities::list::playlist;
 use crate::graphql::cursor::{CursorSort, CursorSortKey};
 use crate::graphql::enums::sort::GraphQLSort;
+use crate::models::list::Playlist;
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq, Debug, Hash)]
 pub enum PlaylistSort {
@@ -20,52 +19,40 @@ pub enum PlaylistSort {
 }
 
 impl GraphQLSort for PlaylistSort {
-    type Entity = playlist::Entity;
+    type Model = Playlist;
 
-    fn cursor_sort(&self) -> Option<CursorSort<<Self::Entity as EntityTrait>::Column>> {
+    fn cursor_sort(&self) -> Option<CursorSort> {
         let (key, order) = match self {
-            Self::Id => (CursorSortKey::Column(playlist::Column::Id), Order::Asc),
-            Self::IdDesc => (CursorSortKey::Column(playlist::Column::Id), Order::Desc),
-            Self::Name => (CursorSortKey::Column(playlist::Column::Name), Order::Asc),
-            Self::NameDesc => (CursorSortKey::Column(playlist::Column::Name), Order::Desc),
-            Self::CreatedAt => (
-                CursorSortKey::Column(playlist::Column::CreatedAt),
-                Order::Asc,
-            ),
-            Self::CreatedAtDesc => (
-                CursorSortKey::Column(playlist::Column::CreatedAt),
-                Order::Desc,
-            ),
-            Self::UpdatedAt => (
-                CursorSortKey::Column(playlist::Column::UpdatedAt),
-                Order::Asc,
-            ),
-            Self::UpdatedAtDesc => (
-                CursorSortKey::Column(playlist::Column::UpdatedAt),
-                Order::Desc,
-            ),
+            Self::Id => (CursorSortKey::Column(Playlist::id.name()), Direction::Asc),
+            Self::IdDesc => (CursorSortKey::Column(Playlist::id.name()), Direction::Desc),
+            Self::Name => (CursorSortKey::Column(Playlist::name.name()), Direction::Asc),
+            Self::NameDesc => (CursorSortKey::Column(Playlist::name.name()), Direction::Desc),
+            Self::CreatedAt => (CursorSortKey::Column(Playlist::created_at.name()), Direction::Asc),
+            Self::CreatedAtDesc => (CursorSortKey::Column(Playlist::created_at.name()), Direction::Desc),
+            Self::UpdatedAt => (CursorSortKey::Column(Playlist::updated_at.name()), Direction::Asc),
+            Self::UpdatedAtDesc => (CursorSortKey::Column(Playlist::updated_at.name()), Direction::Desc),
             Self::Random => (
                 CursorSortKey::Random {
-                    id: playlist::Column::Id,
+                    id: Playlist::id.name(),
                 },
-                Order::Asc,
+                Direction::Asc,
             ),
         };
 
         Some(CursorSort { key, order })
     }
 
-    fn apply_sort(&self, query: Select<Self::Entity>) -> Select<Self::Entity> {
+    fn apply_sort(&self, query: Builder<Self::Model>) -> Builder<Self::Model> {
         match self {
-            Self::Id => query.order_by_asc(playlist::Column::Id),
-            Self::IdDesc => query.order_by_desc(playlist::Column::Id),
-            Self::Name => query.order_by_asc(playlist::Column::Name),
-            Self::NameDesc => query.order_by_desc(playlist::Column::Name),
-            Self::CreatedAt => query.order_by_asc(playlist::Column::CreatedAt),
-            Self::CreatedAtDesc => query.order_by_desc(playlist::Column::CreatedAt),
-            Self::UpdatedAt => query.order_by_asc(playlist::Column::UpdatedAt),
-            Self::UpdatedAtDesc => query.order_by_desc(playlist::Column::UpdatedAt),
-            Self::Random => query.order_by_asc(Expr::cust("RAND()")),
+            Self::Id => query.order_by(Playlist::id),
+            Self::IdDesc => query.order_by(Playlist::id.desc()),
+            Self::Name => query.order_by(Playlist::name),
+            Self::NameDesc => query.order_by(Playlist::name.desc()),
+            Self::CreatedAt => query.order_by(Playlist::created_at),
+            Self::CreatedAtDesc => query.order_by(Playlist::created_at.desc()),
+            Self::UpdatedAt => query.order_by(Playlist::updated_at),
+            Self::UpdatedAtDesc => query.order_by(Playlist::updated_at.desc()),
+            Self::Random => query.order_by(db::random()),
         }
     }
 }

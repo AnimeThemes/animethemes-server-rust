@@ -1,14 +1,12 @@
-use async_graphql::{Context, Error, Object, Result, ResultExt};
-use loco_rs::app::AppContext;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use async_graphql::{Context, Object, Result, ResultExt};
+use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::songstaff::{SaveSongStaffAction, SaveSongStaffInput};
-use crate::entities::content::song_staff;
-use crate::graphql::types::content::song_staff::SongStaff;
-use crate::middlewares::current_user::CurrentUser;
+use crate::graphql::types::content::SavedContent;
+use crate::models::auth::User;
+use crate::models::content::SongStaff as SongStaffModel;
 use crate::policies::content::songstaff::SongStaffPolicy;
-use crate::policies::{Policy, PolicyAction};
 
 #[derive(Default)]
 pub struct SongStaffMutation;
@@ -20,61 +18,39 @@ impl SongStaffMutation {
         ctx: &Context<'_>,
         id: Option<u64>,
         input: SaveSongStaffInput,
-    ) -> Result<SongStaff> {
+    ) -> Result<SavedContent> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
+            .extend()?;
 
-        let db = ctx.data::<DatabaseConnection>()?;
+        let id = SaveSongStaffAction::save(id, input, &user).await.extend()?;
 
-        let model = if let Some(id) = id {
-            Some(
-                song_staff::Entity::find_by_id(id)
-                    .one(db)
-                    .await?
-                    .ok_or_else(|| Error::from(AppError::NotFound))?,
-            )
-        } else {
-            None
-        };
-
-        if let Some(staff) = &model {
-            SongStaffPolicy::check(Some(user), PolicyAction::Update, Some(staff))
-                .authorize()
-                .extend()?;
-        } else {
-            SongStaffPolicy::check(Some(user), PolicyAction::Create, None)
-                .authorize()
-                .extend()?;
-        }
-
-        let staff =
-            SaveSongStaffAction::save(ctx.data_unchecked::<AppContext>(), model, input, &user)
-                .await
-                .extend()?;
-
-        Ok(staff.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_song_staff(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let staff = song_staff::Entity::find_by_id(id)
-            .one(db)
+            .data::<Auth<User>>()?
+            .user()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
-
-        SongStaffPolicy::check(Some(user), PolicyAction::Delete, Some(&staff))
-            .authorize()
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        SaveSongStaffAction::delete(ctx.data_unchecked::<AppContext>(), staff, &user)
+        let staff = SongStaffModel::query()
+            .find(id)
+            .await?
+            .ok_or(AppError::NotFound)
+            .extend()?;
+
+        user.authorize(SongStaffPolicy::delete, &staff)
             .await
+            .map_err(AppError::from)
             .extend()?;
+
+        SaveSongStaffAction::delete(staff, &user).await.extend()?;
 
         Ok(true)
     }

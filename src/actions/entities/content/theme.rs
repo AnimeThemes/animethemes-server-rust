@@ -1,121 +1,120 @@
-use async_graphql::{InputObject, MaybeUndefined};
-use loco_rs::app::AppContext;
-use sea_orm::{ActiveModelTrait, ModelTrait, TryIntoModel};
-use validator::{Validate, ValidationError};
+use async_graphql::InputObject;
+use laravel::auth::Authorizable;
+use laravel::validation::Validate;
 
-use crate::actions::entities::{nullable, optional};
-use crate::entities::content::theme;
-use crate::enums::content::themetype::ThemeType;
-use crate::events::content::theme_created::ThemeCreated;
-use crate::events::content::theme_deleting::ThemeDeleting;
-use crate::events::content::theme_updated::ThemeUpdated;
-use crate::middlewares::current_user::CurrentUser;
-use crate::rules::*;
-use crate::{AppError, events};
+use crate::AppError;
+use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::enums::content::ThemeType;
+use crate::graphql::types::Sometimes;
+use crate::models::auth::User;
+use crate::models::content::{
+    DraftSong, DraftTheme, DraftThemeGroup, Song, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
+    Theme, ThemeGroup,
+};
+use crate::policies::content::theme::ThemePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveThemeInput")]
 pub struct SaveThemeInput {
+    #[graphql(skip)]
+    pub id: Option<u64>,
+
     pub anime_id: Option<u64>,
+
+    pub submission_id: Option<u64>,
 
     pub r#type: Option<ThemeType>,
 
-    #[validate(custom(
-        function = "integers::validate_range::<1, 999>",
-        message = "The sequence must be between 1 and 999."
-    ))]
-    pub sequence: MaybeUndefined<i32>,
+    #[validate(min_value(1), max_value(99))]
+    pub sequence: Sometimes<Option<i32>>,
 
-    pub group_id: MaybeUndefined<u64>,
+    pub slug: Option<String>,
 
-    pub song_id: MaybeUndefined<u64>,
+    #[validate(exists(ThemeGroup::id))]
+    pub group_id: Sometimes<Option<u64>>,
+
+    #[validate(exists(DraftThemeGroup::id))]
+    pub group_submission_id: Option<u64>,
+
+    #[validate(exists(Song::id))]
+    pub song_id: Sometimes<Option<u64>>,
+
+    #[validate(exists(DraftSong::id))]
+    pub song_submission_id: Option<u64>,
 }
 
 pub struct SaveThemeAction;
 
 impl SaveThemeAction {
-    pub async fn save(
-        ctx: &AppContext,
-        theme: Option<theme::Model>,
-        input: SaveThemeInput,
-        user: &CurrentUser,
-    ) -> Result<theme::Model, AppError> {
-        let mut errors = input.validate().err().unwrap_or_default();
+    pub async fn save(id: Option<u64>, mut input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
-        if theme.is_none() {
-            if input.anime_id.is_none() {
-                errors.add(
-                    "animeId",
-                    ValidationError::new("required")
-                        .with_message("The animeId is required.".into()),
-                );
-            }
+        input.validate().await.map_err(AppError::from)?;
 
-            if input.r#type.is_none() {
-                errors.add(
-                    "type",
-                    ValidationError::new("required").with_message("The type is required.".into()),
-                );
-            }
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
         }
 
-        if !errors.is_empty() {
-            return Err(AppError::Validation(errors));
-        }
-
-        let old_theme = theme.as_ref().cloned();
-
-        let theme = theme::ActiveModel {
-            id: optional(theme.as_ref().map(|a| a.id)),
-            anime_id: optional(input.anime_id),
-            r#type: optional(input.r#type),
-            sequence: nullable(input.sequence),
-            group_id: nullable(input.group_id),
-            song_id: nullable(input.song_id),
-            ..Default::default()
+        let model = match id {
+            Some(id) => Some(Theme::find_or_fail(id).await?),
+            None => None,
         };
 
-        let theme = theme.save(&ctx.db).await?.try_into_model()?;
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
 
-        if let Some(old_theme) = old_theme {
-            events::dispatch(
-                ctx,
-                ThemeUpdated {
-                    old_theme: old_theme,
-                    new_theme: theme.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        } else {
-            events::dispatch(
-                ctx,
-                ThemeCreated {
-                    theme: theme.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        }
+    async fn save_submission(input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
+        let submission = submission(input.submission_id, user).await?;
+
+        let draft = DraftTheme::create()
+            .slug(input.slug)
+            .r#type(input.r#type)
+            .when_defined(input.sequence, |b, v| b.sequence(v))
+            .await?;
+
+        comparison(
+            &submission,
+            SubmissionComparisonType::Theme,
+            SubmissionComparison::create().theme_id(input.id),
+            SubmissionEdge::create()
+                .theme_submission_id(Some(draft.id))
+                .song_submission_id(input.song_submission_id)
+                .group_submission_id(input.group_submission_id)
+                .when_defined(input.song_id, |b, v| b.song_id(v))
+                .when_defined(input.group_id, |b, v| b.group_id(v)),
+        )
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(theme: Option<Theme>, input: SaveThemeInput, user: &User) -> Result<Theme, AppError> {
+        user.authorize(ThemePolicy::create, ()).await?;
+
+        let values = Theme::create()
+            .when_some(input.anime_id, |b, v| b.anime_id(v))
+            .when_some(input.r#type, |b, v| b.r#type(v))
+            .when_some(input.slug, |b, v| b.slug(v))
+            .when_defined(input.sequence, |b, v| b.sequence(v))
+            .when_defined(input.group_id, |b, v| b.group_id(v))
+            .when_defined(input.song_id, |b, v| b.song_id(v));
+
+        let theme = match theme {
+            Some(theme) => Theme::update_or_create(Theme::id.eq(theme.id), values).await?,
+            None => values.await?,
+        };
 
         Ok(theme)
     }
 
-    pub async fn delete(
-        ctx: &AppContext,
-        theme: theme::Model,
-        user: &CurrentUser,
-    ) -> Result<(), AppError> {
-        events::dispatch(
-            ctx,
-            ThemeDeleting {
-                theme: theme.clone(),
-                user: Some(user.clone()),
-            },
-        )
-        .await;
-
-        theme.delete(&ctx.db).await?;
+    pub async fn delete(theme: Theme, _user: &User) -> Result<(), AppError> {
+        theme.delete().await?;
 
         Ok(())
     }

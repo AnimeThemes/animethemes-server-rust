@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
-use std::str::FromStr;
 
 use async_graphql::{Error, ErrorExtensions};
 use convert_case::{Case, Casing};
-use loco_rs::environment::{Environment, resolve_from_env};
+use laravel::validation::ValidationError;
 
 use crate::AppError;
 
@@ -12,16 +11,9 @@ impl ErrorExtensions for AppError {
         match self {
             AppError::Validation(errors) => {
                 let validation: BTreeMap<String, Vec<String>> = errors
-                    .field_errors()
-                    .into_iter()
-                    .map(|(field, errors)| {
-                        let messages = errors
-                            .iter()
-                            .map(|e| e.message.as_deref().unwrap_or(&e.code).to_string())
-                            .collect();
-
-                        (field.to_case(Case::Camel), messages)
-                    })
+                    .errors()
+                    .iter()
+                    .map(|(field, messages)| (field.to_case(Case::Camel), messages.clone()))
                     .collect();
 
                 let message = format!(
@@ -34,33 +26,28 @@ impl ErrorExtensions for AppError {
                     extensions.set("validation", async_graphql::to_value(validation).unwrap());
                 })
             }
-            AppError::Unauthenticated | AppError::Unauthorized => Error::new(self.to_string())
-                .extend_with(|_, extensions| {
+            AppError::Unauthenticated | AppError::Unauthorized => {
+                Error::new(self.to_string()).extend_with(|_, extensions| {
                     extensions.set("code", 401);
-                }),
+                })
+            }
             AppError::Forbidden => Error::new(self.to_string()).extend_with(|_, extensions| {
                 extensions.set("code", 403);
             }),
-            AppError::ForbiddenWithMessage(message) => {
-                Error::new(message).extend_with(|_, extensions| {
-                    extensions.set("code", 403);
-                })
-            }
+            AppError::ForbiddenWithMessage(message) => Error::new(message).extend_with(|_, extensions| {
+                extensions.set("code", 403);
+            }),
             AppError::NotFound => Error::new(self.to_string()).extend_with(|_, extensions| {
                 extensions.set("code", 404);
             }),
-            AppError::RateLimitingExceeded => {
-                Error::new(self.to_string()).extend_with(|_, extensions| {
-                    extensions.set("code", 429);
-                })
-            }
+            AppError::RateLimitingExceeded => Error::new(self.to_string()).extend_with(|_, extensions| {
+                extensions.set("code", 429);
+            }),
             AppError::Database(source) => {
-                if matches!(get_environment(), Environment::Development) {
-                    Error::new(format!("DEV INTERNAL => {}", source.to_string())).extend_with(
-                        |_, extensions| {
-                            extensions.set("code", 500);
-                        },
-                    )
+                if laravel::config().app.env.is_local() {
+                    Error::new(format!("DEV INTERNAL => {}", source.to_string())).extend_with(|_, extensions| {
+                        extensions.set("code", 500);
+                    })
                 } else {
                     Error::new("Internal Server Error").extend_with(|_, extensions| {
                         extensions.set("code", 500);
@@ -68,7 +55,7 @@ impl ErrorExtensions for AppError {
                 }
             }
             AppError::Internal(source) => {
-                if matches!(get_environment(), Environment::Development) {
+                if laravel::config().app.env.is_local() {
                     Error::new(format!("INTERNAL => {source:#}")).extend_with(|_, extensions| {
                         extensions.set("code", 500);
                     })
@@ -82,6 +69,11 @@ impl ErrorExtensions for AppError {
     }
 }
 
-fn get_environment() -> Environment {
-    Environment::from_str(resolve_from_env().as_str()).unwrap_or(Environment::Development)
+impl From<ValidationError> for AppError {
+    fn from(err: ValidationError) -> Self {
+        match err {
+            ValidationError::Invalid(errors) => Self::Validation(errors),
+            ValidationError::Failed(error) => Self::Internal(error.into()),
+        }
+    }
 }

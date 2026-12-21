@@ -1,28 +1,74 @@
 use async_graphql::Enum;
-use sea_orm::entity::prelude::*;
+use laravel::db::{Decode, Nullable, Row, Value};
+use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
+use crate::impl_enum_project;
 
-#[derive(Enum, Debug, Copy, Clone, Eq, EnumIter, PartialEq, DeriveActiveEnum)]
-#[sea_orm(rs_type = "i32", db_type = "Integer")]
+#[derive(Enum, Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[repr(i32)]
 pub enum VideoSource {
-    #[sea_orm(num_value = 0)]
-    WEB,
+    WEB = 0,
 
-    #[sea_orm(num_value = 1)]
-    RAW,
+    RAW = 1,
 
-    #[sea_orm(num_value = 2)]
-    BD,
+    BD = 2,
 
-    #[sea_orm(num_value = 3)]
-    DVD,
+    DVD = 3,
 
-    #[sea_orm(num_value = 4)]
-    VHS,
+    VHS = 4,
 
-    #[sea_orm(num_value = 5)]
-    LD,
+    LD = 5,
+}
+
+impl_enum_project!(VideoSource, WEB, RAW, BD, DVD, VHS, LD,);
+
+impl Decode for VideoSource {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
+        match i32::decode(row, index)? {
+            0 => Ok(Self::WEB),
+            1 => Ok(Self::RAW),
+            2 => Ok(Self::BD),
+            3 => Ok(Self::DVD),
+            4 => Ok(Self::VHS),
+            5 => Ok(Self::LD),
+            value => Err(laravel::Error::msg(format!("Invalid VideoSource: {value}"))),
+        }
+    }
+}
+
+impl TryFrom<i32> for VideoSource {
+    type Error = i32;
+
+    fn try_from(value: i32) -> std::result::Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::WEB),
+            1 => Ok(Self::RAW),
+            2 => Ok(Self::BD),
+            3 => Ok(Self::DVD),
+            4 => Ok(Self::VHS),
+            5 => Ok(Self::LD),
+            _ => Err(value),
+        }
+    }
+}
+
+impl From<VideoSource> for Value<'_> {
+    fn from(value: VideoSource) -> Self {
+        Value::Integer(Some(value as i32))
+    }
+}
+
+impl From<&VideoSource> for Value<'_> {
+    fn from(value: &VideoSource) -> Self {
+        (*value).into()
+    }
+}
+
+impl Nullable for VideoSource {
+    fn null() -> Value<'static> {
+        Value::Integer(None)
+    }
 }
 
 impl LocalizedEnum for VideoSource {

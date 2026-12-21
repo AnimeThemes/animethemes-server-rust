@@ -1,11 +1,11 @@
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
-use crate::entities::content::song_staff;
 use crate::graphql::loaders::content::global::artist::ArtistLoader;
 use crate::graphql::loaders::content::global::song::SongLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::artist::Artist;
 use crate::graphql::types::content::song::Song;
+use crate::models::content::SongStaff as SongStaffModel;
 
 /// Represents the link between a song and an artist or group.
 #[derive(SimpleObject)]
@@ -28,7 +28,7 @@ pub struct SongStaff {
     /// The character the member is performing as
     pub member_as: Option<String>,
     /// Used to determine the relevance order of artists in staffs
-    pub relevance: i32,
+    pub relevance: i64,
     /// The role the artist is performing
     pub role: String,
 }
@@ -36,12 +36,9 @@ pub struct SongStaff {
 #[ComplexObject]
 impl SongStaff {
     async fn artist(&self, ctx: &Context<'_>) -> Result<Artist> {
-        let loader = ctx.data_unchecked::<DataLoader<ArtistLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ArtistLoader>>();
 
-        let artist = loader
-            .load_one(self.artist_id)
-            .await?
-            .ok_or("Artist not found")?;
+        let artist = loader.load_one(self.artist_id).await?.ok_or("Artist not found")?;
 
         Ok(artist.into())
     }
@@ -51,25 +48,22 @@ impl SongStaff {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<ArtistLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<ArtistLoader>>();
 
         Ok(loader.load_one(member_id).await?.map(Into::into))
     }
 
     async fn song(&self, ctx: &Context<'_>) -> Result<Song> {
-        let loader = ctx.data_unchecked::<DataLoader<SongLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<SongLoader>>();
 
-        let song = loader
-            .load_one(self.song_id)
-            .await?
-            .ok_or("Song not found")?;
+        let song = loader.load_one(self.song_id).await?.ok_or("Song not found")?;
 
         Ok(song.into())
     }
 }
 
-impl From<song_staff::Model> for SongStaff {
-    fn from(model: song_staff::Model) -> Self {
+impl From<SongStaffModel> for SongStaff {
+    fn from(model: SongStaffModel) -> Self {
         Self {
             id: model.id,
             song_id: model.song_id,

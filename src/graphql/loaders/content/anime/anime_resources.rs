@@ -1,25 +1,21 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use laravel::model::MorphType;
 
-use crate::entities::content::resource;
-use crate::scopes::without_trashed;
+use crate::models::content::{Anime, Resource};
 
-pub struct AnimeResourcesLoader {
-    pub db: DatabaseConnection,
-}
+pub struct AnimeResourcesLoader {}
 
 impl Loader<u64> for AnimeResourcesLoader {
-    type Value = Vec<resource::Model>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<Resource>;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = resource::Entity::find()
-            .filter(without_trashed::<resource::Entity>())
-            .filter(resource::Column::ResourceableType.eq(resource::ResourceableType::Anime))
-            .filter(resource::Column::ResourceableId.is_in(keys))
-            .all(&self.db)
+        let models = Resource::query()
+            .filter(Resource::resourceable_type.eq(MorphType::of::<Anime>()))
+            .filter(Resource::resourceable_id.is_in(keys))
+            .get()
             .await?;
 
         let mut result: HashMap<u64, Self::Value> = HashMap::new();

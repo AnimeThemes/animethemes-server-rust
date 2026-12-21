@@ -1,17 +1,7 @@
-use std::path::Path;
-use std::time::Duration;
-
-use axum::body::Body;
-use axum::http::Response as HttpResponse;
-use axum::http::header::{ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_TYPE};
-use axum::response::Response;
-use loco_rs::app::AppContext;
-use loco_rs::prelude::{Error, Result};
-use loco_rs::storage::strategies::single::SingleStrategy;
-use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-use url::Url;
-
-const SIGNED_URL_TTL: Duration = Duration::from_secs(300);
+use laravel::config::filesystems::DiskConfig;
+use laravel::http::client::reqwest::Url;
+use laravel::prelude::*;
+use laravel::storage;
 
 pub struct Streamable<'a> {
     pub disk: &'a str,
@@ -34,79 +24,99 @@ impl Disposition {
             Self::Attachment => "attachment",
         }
     }
+
+    fn filename(self, basename: &str) -> String {
+        let ascii: String = basename
+            .chars()
+            .map(|c| match c {
+                c if c.is_ascii_alphanumeric() => c,
+                '.' | '-' | '_' => c,
+                _ => '_',
+            })
+            .collect();
+
+        let encoded: String = basename
+            .bytes()
+            .map(|byte| {
+                if byte.is_ascii_alphanumeric() {
+                    char::from(byte).to_string()
+                } else {
+                    format!("%{byte:02X}")
+                }
+            })
+            .collect();
+
+        format!(
+            "{}; filename=\"{}\"; filename*=UTF-8''{}",
+            self.as_str(),
+            ascii,
+            encoded,
+        )
+    }
 }
 
 pub struct NginxStream;
 
 impl NginxStream {
-    pub async fn stream(
-        ctx: &AppContext,
-        file: &Streamable<'_>,
-        disposition: Disposition,
-    ) -> Result<Response> {
-        let strategy = SingleStrategy::new(file.disk);
+    pub async fn stream(file: &Streamable<'_>, disposition: Disposition) -> laravel::Result<Response> {
+        let is_local = matches!(
+            laravel::config().filesystems.disks.get(file.disk),
+            Some(DiskConfig::Local(_))
+        );
 
-        let signed = ctx
-            .storage
-            .presign_get_with_policy(Path::new(file.path), SIGNED_URL_TTL, &strategy)
-            .await?;
+        if is_local {
+            let disk = storage::disk(file.disk)?;
 
-        if signed.headers.keys().any(|name| name.as_str() != "host") {
-            return Err(Error::Message(
-                "Signed GET requires additional headers".into(),
-            ));
+            let response = match disposition {
+                Disposition::Inline => disk.response(file.path)?,
+                Disposition::Attachment => disk.download(file.path)?,
+            };
+
+            return Ok(response.name(file.basename).content_type(file.mimetype).into_response());
         }
 
-        let signed_url = signed.url();
+        let signed_url = storage::disk(file.disk)?.temporary_url(file.path, 5.minutes()).await?;
 
-        let url = Url::parse(&signed_url).map_err(|e| Error::Message(e.to_string()))?;
+        let url = Url::parse(&signed_url)?;
 
-        if url.scheme() != "https" || url.port().is_some() || url.fragment().is_some() {
-            return Err(Error::Message("Unsupported signed URL".into()));
+        if url.scheme() != "https"
+            || url.port().is_some()
+            || url.fragment().is_some()
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return Err(laravel::Error::msg("Unsupported signed URL"));
         }
 
         let host = url
             .host_str()
-            .ok_or_else(|| Error::Message("Signed URL without host".into()))?;
+            .ok_or_else(|| laravel::Error::msg("Signed URL without host"))?;
 
-        let mut path_query = url.path().to_owned();
-
-        if let Some(query) = url.query() {
-            path_query.push('?');
-            path_query.push_str(query);
+        // Reject S3 URLs requiring additional signed headers.
+        if url
+            .query_pairs()
+            .any(|(key, value)| key == "X-Amz-SignedHeaders" && value != "host")
+        {
+            return Err(laravel::Error::msg("Signed GET requires additional headers"));
         }
 
-        let nginx_redirect = file.nginx_redirect;
-
-        let redirect = format!("{nginx_redirect}/https/{host}{path_query}");
-
-        let encoded = utf8_percent_encode(file.basename, NON_ALPHANUMERIC);
-
-        let ascii_filename: String = file
-            .basename
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-
-        let content_disposition = format!(
-            "{}; filename=\"{}\"; filename*=UTF-8''{}",
-            disposition.as_str(),
-            ascii_filename,
-            encoded,
+        let mut redirect = format!(
+            "{}/https/{}{}",
+            file.nginx_redirect.trim_end_matches('/'),
+            host,
+            url.path(),
         );
 
-        HttpResponse::builder()
-            .header(ACCEPT_RANGES, "bytes")
-            .header(CONTENT_TYPE, file.mimetype)
-            .header(CONTENT_DISPOSITION, content_disposition)
-            .header("X-Accel-Redirect", redirect)
-            .body(Body::empty())
-            .map_err(|e| Error::Message(e.to_string()))
+        if let Some(query) = url.query() {
+            redirect.push('?');
+            redirect.push_str(query);
+        }
+
+        Ok(().with_headers([
+            ("accept-ranges", "bytes"),
+            ("content-type", file.mimetype),
+            ("content-disposition", &disposition.filename(file.basename)),
+            ("x-accel-redirect", &redirect),
+        ]))
     }
 }

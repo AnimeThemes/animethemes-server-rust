@@ -1,34 +1,28 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
-use crate::entities::content::{entry, entry_videos};
+use crate::models::content::{Entry, EntryVideo};
 
-pub struct VideoThemeEntriesLoader {
-    pub db: DatabaseConnection,
-}
+pub struct VideoThemeEntriesLoader {}
 
 impl Loader<u64> for VideoThemeEntriesLoader {
-    type Value = Vec<(entry_videos::Model, entry::Model)>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<(EntryVideo, Entry)>;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let rows = entry_videos::Entity::find()
-            .filter(entry_videos::Column::VideoId.is_in(keys))
-            .find_also_related(entry::Entity)
-            .all(&self.db)
+        let rows = EntryVideo::query()
+            .filter(EntryVideo::video_id.is_in(keys))
+            .with(EntryVideo::entry)
+            .get()
             .await?;
 
         let mut result: HashMap<u64, Self::Value> = HashMap::new();
 
-        for (pivot, model) in rows {
-            if let Some(model) = model {
-                result
-                    .entry(pivot.video_id)
-                    .or_default()
-                    .push((pivot, model));
-            }
+        for pivot in rows {
+            let model = (*pivot.entry).clone();
+
+            result.entry(pivot.video_id).or_default().push((pivot, model));
         }
 
         Ok(result)

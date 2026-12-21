@@ -1,17 +1,15 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
-use crate::entities::content::song;
 use crate::graphql::loaders::content::song::song_resources::SongResourcesLoader;
 use crate::graphql::loaders::content::song::song_staffs::SongStaffsLoader;
 use crate::graphql::loaders::content::song::song_themes::SongThemesLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::resource::ExternalResource;
-use crate::graphql::types::content::resourceable::{
-    ResourceableConnection, ResourceableEdge, ResourceableEdgeFields,
-};
+use crate::graphql::types::content::resourceable::{ResourceableConnection, ResourceableEdge, ResourceableEdgeFields};
 use crate::graphql::types::content::song_staff::SongStaff;
 use crate::graphql::types::content::theme::Theme;
+use crate::models::content::{DraftSong, Song as SongModel};
 
 #[derive(SimpleObject)]
 pub struct SongTitle {
@@ -19,15 +17,6 @@ pub struct SongTitle {
     romaji: Option<String>,
     /// The native title of the composition
     native: Option<String>,
-}
-
-impl From<&song::Model> for SongTitle {
-    fn from(model: &song::Model) -> Self {
-        Self {
-            romaji: model.title.clone(),
-            native: model.title_native.clone(),
-        }
-    }
 }
 
 /// Represents the composition that accompanies an Theme.
@@ -45,7 +34,7 @@ pub struct Song {
 #[ComplexObject]
 impl Song {
     async fn themes(&self, ctx: &Context<'_>) -> Result<Vec<Theme>> {
-        let loader = ctx.data_unchecked::<DataLoader<SongThemesLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<SongThemesLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -53,7 +42,7 @@ impl Song {
     }
 
     async fn staff(&self, ctx: &Context<'_>) -> Result<Vec<SongStaff>> {
-        let loader = ctx.data_unchecked::<DataLoader<SongStaffsLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<SongStaffsLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -74,7 +63,7 @@ impl Song {
             ResourceableEdge,
         >,
     > {
-        let loader = ctx.data_unchecked::<DataLoader<SongResourcesLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<SongResourcesLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -96,7 +85,7 @@ impl Song {
     }
 
     async fn resources_v2(&self, ctx: &Context<'_>) -> Result<Vec<ExternalResource>> {
-        let loader = ctx.data_unchecked::<DataLoader<SongResourcesLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<SongResourcesLoader>>();
 
         let models = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -104,12 +93,26 @@ impl Song {
     }
 }
 
-impl From<song::Model> for Song {
-    fn from(model: song::Model) -> Self {
-        let title = SongTitle::from(&model);
+impl From<SongModel> for Song {
+    fn from(model: SongModel) -> Self {
         Self {
             id: model.id,
-            title,
+            title: SongTitle {
+                romaji: model.title,
+                native: model.title_native,
+            },
+        }
+    }
+}
+
+impl From<DraftSong> for Song {
+    fn from(model: DraftSong) -> Self {
+        Self {
+            id: model.id,
+            title: SongTitle {
+                romaji: model.title,
+                native: model.title_native,
+            },
         }
     }
 }

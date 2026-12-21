@@ -1,6 +1,7 @@
 use async_graphql::MaybeUndefined;
-use sea_orm::ActiveValue::{NotSet, Set};
-use sea_orm::{ActiveValue, Value};
+use laravel::validation::Sometimes as LaravelSometimes;
+
+use crate::graphql::types::Sometimes;
 
 pub mod admin;
 pub mod content;
@@ -8,28 +9,34 @@ pub mod document;
 pub mod list;
 pub mod user;
 
-pub fn optional_string(value: Option<String>) -> ActiveValue<String> {
-    optional(value.map(|s| s.trim().to_string()))
+pub trait MaybeUndefinedExt<T> {
+    fn into_sometimes(self) -> Sometimes<Option<T>>;
 }
 
-pub fn optional<T>(value: Option<T>) -> ActiveValue<T>
-where
-    T: Into<Value>,
-{
-    value.map(Set).unwrap_or(NotSet)
-}
-
-pub fn nullable_string(value: MaybeUndefined<String>) -> ActiveValue<Option<String>> {
-    nullable(value.map_value(|s| s.trim().to_string()))
-}
-
-pub fn nullable<T>(value: MaybeUndefined<T>) -> ActiveValue<Option<T>>
-where
-    Option<T>: Into<Value>,
-{
-    match value {
-        MaybeUndefined::Undefined => NotSet,
-        MaybeUndefined::Null => Set(None),
-        MaybeUndefined::Value(value) => Set(Some(value)),
+impl<T> MaybeUndefinedExt<T> for MaybeUndefined<T> {
+    fn into_sometimes(self) -> Sometimes<Option<T>> {
+        Sometimes(match self {
+            Self::Undefined => LaravelSometimes::Missing,
+            Self::Null => LaravelSometimes::Present(None),
+            Self::Value(value) => LaravelSometimes::Present(Some(value)),
+        })
     }
 }
+
+pub trait BuilderExt: Sized {
+    fn when_some<T>(self, value: Option<T>, callback: impl FnOnce(Self, T) -> Self) -> Self {
+        match value {
+            Some(value) => callback(self, value),
+            None => self,
+        }
+    }
+
+    fn when_defined<T>(self, value: Sometimes<Option<T>>, callback: impl FnOnce(Self, Option<T>) -> Self) -> Self {
+        match value.0 {
+            LaravelSometimes::Missing => self,
+            LaravelSometimes::Present(value) => callback(self, value),
+        }
+    }
+}
+
+impl<B> BuilderExt for B {}

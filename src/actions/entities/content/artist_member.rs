@@ -1,128 +1,140 @@
-use async_graphql::{InputObject, MaybeUndefined};
-use loco_rs::app::AppContext;
-use sea_orm::{ActiveModelTrait, ModelTrait, TryIntoModel};
-use validator::Validate;
+use async_graphql::InputObject;
+use laravel::auth::Authorizable;
+use laravel::validation::Validate;
 
-use crate::actions::entities::{nullable_string, optional};
-use crate::entities::content::artist_members;
-use crate::events::content::artistmember_created::ArtistMemberCreated;
-use crate::events::content::artistmember_deleting::ArtistMemberDeleting;
-use crate::events::content::artistmember_updated::ArtistMemberUpdated;
-use crate::middlewares::current_user::CurrentUser;
-use crate::rules::{validate_required_int, *};
-use crate::{AppError, events};
+use crate::AppError;
+use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::graphql::types::Sometimes;
+use crate::models::auth::User;
+use crate::models::content::{
+    Artist, ArtistMember, DraftArtist, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
+};
+use crate::policies::content::artist::ArtistPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveArtistMemberInput")]
 pub struct SaveArtistMemberInput {
+    #[graphql(skip)]
+    pub id: Option<u64>,
+
+    pub submission_id: Option<u64>,
+
+    #[validate(exists(Artist::id))]
     pub artist_id: Option<u64>,
+
+    #[validate(exists(DraftArtist::id))]
+    pub artist_submission_id: Option<u64>,
+
+    #[validate(exists(Artist::id))]
     pub member_id: Option<u64>,
 
-    #[validate(custom(
-        function = "string::validate_length::<1, 192>",
-        message = "The alias must be between 1 and 192 characters."
-    ))]
-    pub alias: MaybeUndefined<String>,
+    #[validate(exists(DraftArtist::id))]
+    pub member_submission_id: Option<u64>,
 
-    #[validate(custom(
-        function = "string::validate_length::<1, 192>",
-        message = "The as must be between 1 and 192 characters."
-    ))]
-    pub r#as: MaybeUndefined<String>,
+    #[validate(min_length(1), max_length(192))]
+    pub alias: Sometimes<Option<String>>,
 
-    #[validate(custom(
-        function = "string::validate_length::<1, 192>",
-        message = "The notes must be between 1 and 192 characters."
-    ))]
-    pub notes: MaybeUndefined<String>,
+    #[validate(min_length(1), max_length(192))]
+    pub r#as: Sometimes<Option<String>>,
+
+    #[validate(min_length(1), max_length(192))]
+    pub notes: Sometimes<Option<String>>,
+
+    #[validate(min_value(1), max_value(1000))]
+    pub relevance: Option<i32>,
 }
 
 pub struct SaveArtistMemberAction;
 
 impl SaveArtistMemberAction {
-    pub async fn save(
-        ctx: &AppContext,
-        artistmember: Option<artist_members::Model>,
-        input: SaveArtistMemberInput,
-        user: &CurrentUser,
-    ) -> Result<artist_members::Model, AppError> {
-        let mut errors = input.validate().err().unwrap_or_default();
+    pub async fn save(id: Option<u64>, mut input: SaveArtistMemberInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
-        if artistmember.is_none() {
-            let artist_id = input.artist_id.map(|i| i as i32);
-            validate_required_int(
-                &mut errors,
-                "artistId",
-                artist_id.as_ref(),
-                "The artistId is required.",
-            );
+        input.validate().await.map_err(AppError::from)?;
 
-            let member_id = input.member_id.map(|i| i as i32);
-            validate_required_int(
-                &mut errors,
-                "memberId",
-                member_id.as_ref(),
-                "The memberId is required.",
-            );
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(id, input, user).await;
         }
 
-        if !errors.is_empty() {
-            return Err(AppError::Validation(errors));
-        }
-
-        let old_artistmember = artistmember.as_ref().cloned();
-
-        let artistmember = artist_members::ActiveModel {
-            id: optional(artistmember.as_ref().map(|a| a.id)),
-            artist_id: optional(input.artist_id),
-            member_id: optional(input.member_id),
-            alias: nullable_string(input.alias),
-            r#as: nullable_string(input.r#as),
-            notes: nullable_string(input.notes),
-            ..Default::default()
+        let model = match id {
+            Some(id) => Some(
+                ArtistMember::query()
+                    .with((ArtistMember::artist, ArtistMember::member))
+                    .find_or_fail(id)
+                    .await?,
+            ),
+            None => None,
         };
 
-        let artistmember = artistmember.save(&ctx.db).await?.try_into_model()?;
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
 
-        if let Some(old_artistmember) = old_artistmember {
-            events::dispatch(
-                ctx,
-                ArtistMemberUpdated {
-                    old_artistmember: old_artistmember,
-                    new_artistmember: artistmember.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
-        } else {
-            events::dispatch(
-                ctx,
-                ArtistMemberCreated {
-                    artistmember: artistmember.clone(),
-                    user: Some(user.clone()),
-                },
-            )
-            .await;
+    async fn save_submission(id: Option<u64>, input: SaveArtistMemberInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
+        let submission = submission(input.submission_id, user).await?;
+
+        if let Some(id) = id {
+            ArtistMember::find_or_fail(id).await?;
         }
+
+        let edge = comparison(
+            &submission,
+            SubmissionComparisonType::ArtistMember,
+            SubmissionComparison::create().artist_member_id(id),
+            SubmissionEdge::create()
+                .artist_id(input.artist_id)
+                .artist_submission_id(input.artist_submission_id)
+                .member_id(input.member_id)
+                .member_submission_id(input.member_submission_id)
+                .relevance(input.relevance.map(i64::from))
+                .when_defined(input.alias, |b, v| b.alias(v))
+                .when_defined(input.r#as, |b, v| b.r#as(v))
+                .when_defined(input.notes, |b, v| b.notes(v)),
+        )
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(edge.id)
+    }
+
+    async fn save_published(
+        artistmember: Option<ArtistMember>,
+        input: SaveArtistMemberInput,
+        user: &User,
+    ) -> Result<ArtistMember, AppError> {
+        match &artistmember {
+            Some(artistmember) => {
+                user.authorize(
+                    ArtistPolicy::update_member,
+                    (&artistmember.artist, &artistmember.member),
+                )
+                .await?
+            }
+            None => user.authorize(ArtistPolicy::attach_member, ()).await?,
+        }
+
+        let values = ArtistMember::create()
+            .when_some(input.artist_id, |b, v| b.artist_id(v))
+            .when_some(input.member_id, |b, v| b.member_id(v))
+            .when_some(input.relevance, |b, v| b.relevance(v))
+            .when_defined(input.alias, |b, v| b.alias(v))
+            .when_defined(input.r#as, |b, v| b.r#as(v))
+            .when_defined(input.notes, |b, v| b.notes(v));
+
+        let artistmember = match artistmember {
+            Some(artistmember) => ArtistMember::update_or_create(ArtistMember::id.eq(artistmember.id), values).await?,
+            None => values.await?,
+        };
 
         Ok(artistmember)
     }
 
-    pub async fn delete(
-        ctx: &AppContext,
-        artistmember: artist_members::Model,
-        user: &CurrentUser,
-    ) -> Result<(), AppError> {
-        events::dispatch(
-            ctx,
-            ArtistMemberDeleting {
-                artistmember: artistmember.clone(),
-                user: Some(user.clone()),
-            },
-        )
-        .await;
-
-        artistmember.delete(&ctx.db).await?;
+    pub async fn delete(artistmember: ArtistMember, _user: &User) -> Result<(), AppError> {
+        artistmember.delete().await?;
 
         Ok(())
     }

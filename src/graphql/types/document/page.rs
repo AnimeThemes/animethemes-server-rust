@@ -1,9 +1,10 @@
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use laravel::time::Timestamp;
 
-use crate::entities::document::page;
 use crate::graphql::loaders::content::global::page::PageLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::utils::format_datetime;
+use crate::models::document::Page as PageModel;
 
 /// Represents a static markdown page used for guides and other documentation.
 ///
@@ -24,26 +25,20 @@ pub struct Page {
     #[graphql(skip)]
     pub next_id: Option<u64>,
     #[graphql(skip)]
-    pub created_at: time::OffsetDateTime,
+    pub created_at: Timestamp,
     #[graphql(skip)]
-    pub updated_at: time::OffsetDateTime,
+    pub updated_at: Timestamp,
 }
 
 #[ComplexObject]
 impl Page {
     /// The date that the resource was created
-    async fn created_at(
-        &self,
-        #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
-    ) -> Result<String> {
+    async fn created_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
         format_datetime(&self.created_at, &format)
     }
 
     /// The date that the resource was updated
-    async fn updated_at(
-        &self,
-        #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String,
-    ) -> Result<String> {
+    async fn updated_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
         format_datetime(&self.updated_at, &format)
     }
 
@@ -52,7 +47,7 @@ impl Page {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<PageLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<PageLoader>>();
 
         Ok(loader.load_one(previous_id).await?.map(Into::into))
     }
@@ -62,14 +57,14 @@ impl Page {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<DataLoader<PageLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<PageLoader>>();
 
         Ok(loader.load_one(next_id).await?.map(Into::into))
     }
 }
 
-impl From<page::Model> for Page {
-    fn from(model: page::Model) -> Self {
+impl From<PageModel> for Page {
+    fn from(model: PageModel) -> Self {
         Self {
             id: model.id,
             name: model.name,

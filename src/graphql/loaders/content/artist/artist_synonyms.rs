@@ -1,25 +1,21 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use laravel::model::MorphType;
 
-use crate::entities::content::synonym;
-use crate::scopes::without_trashed;
+use crate::models::content::{Artist, Synonym};
 
-pub struct ArtistSynonymsLoader {
-    pub db: DatabaseConnection,
-}
+pub struct ArtistSynonymsLoader {}
 
 impl Loader<u64> for ArtistSynonymsLoader {
-    type Value = Vec<synonym::Model>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<Synonym>;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = synonym::Entity::find()
-            .filter(without_trashed::<synonym::Entity>())
-            .filter(synonym::Column::SynonymableType.eq(synonym::SynonymableType::Artist))
-            .filter(synonym::Column::SynonymableId.is_in(keys))
-            .all(&self.db)
+        let models = Synonym::query()
+            .filter(Synonym::synonymable_type.eq(MorphType::of::<Artist>()))
+            .filter(Synonym::synonymable_id.is_in(keys))
+            .get()
             .await?;
 
         let mut result: HashMap<u64, Self::Value> = HashMap::new();

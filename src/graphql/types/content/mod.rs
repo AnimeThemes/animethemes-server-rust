@@ -14,9 +14,15 @@ pub mod series;
 pub mod song;
 pub mod song_staff;
 pub mod studio;
+pub mod submissions;
 pub mod synonym;
 pub mod theme;
 pub mod theme_staff;
 pub mod themegroup;
 pub mod video;
 pub mod videoscript;
+
+#[derive(async_graphql::SimpleObject)]
+pub struct SavedContent {
+    pub id: u64,
+}

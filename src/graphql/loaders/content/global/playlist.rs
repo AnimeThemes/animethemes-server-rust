@@ -1,22 +1,19 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
-use crate::entities::list::playlist;
+use crate::models::list::Playlist;
 
-pub struct PlaylistLoader {
-    pub db: DatabaseConnection,
-}
+pub struct PlaylistLoader {}
 
 impl Loader<u64> for PlaylistLoader {
-    type Value = playlist::Model;
-    type Error = sea_orm::DbErr;
+    type Value = Playlist;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = playlist::Entity::find()
-            .filter(playlist::Column::Id.is_in(keys.iter().copied()))
-            .all(&self.db)
+        let models = Playlist::query()
+            .filter(Playlist::id.is_in(keys.iter().copied()))
+            .get()
             .await?;
 
         Ok(models.into_iter().map(|model| (model.id, model)).collect())

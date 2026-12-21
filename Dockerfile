@@ -26,7 +26,7 @@ RUN cargo chef cook --release --recipe-path recipe.json
 # Build application
 COPY . .
 
-RUN cargo build --release --locked --bin animethemes-server-rust
+RUN cargo build --release --locked --bin animethemes-server-rs
 
 # We do not need the Rust toolchain to run the binary!
 FROM debian:trixie-slim AS runtime
@@ -37,20 +37,13 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         libssl3t64 \
+        ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder \
-    /app/target/release/animethemes-server-rust \
-    /usr/local/bin/animethemes-server-rust
+    /app/target/release/animethemes-server-rs \
+    /usr/local/bin/animethemes-server-rs
 
-COPY --from=builder \
-    /app/config \
-    /app/config
+ENTRYPOINT ["animethemes-server-rs"]
 
-COPY --from=builder \
-    /app/src/fixtures \
-    /app/src/fixtures
-
-ENTRYPOINT ["animethemes-server-rust"]
-
-CMD ["start"]
+CMD []

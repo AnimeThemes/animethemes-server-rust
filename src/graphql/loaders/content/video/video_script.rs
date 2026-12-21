@@ -1,27 +1,21 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
-use crate::entities::content::videoscript;
+use crate::models::content::VideoScript;
 
-pub struct VideoScriptLoader {
-    pub db: DatabaseConnection,
-}
+pub struct VideoScriptLoader {}
 
 impl Loader<u64> for VideoScriptLoader {
-    type Value = videoscript::Model;
-    type Error = sea_orm::DbErr;
+    type Value = VideoScript;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = videoscript::Entity::find()
-            .filter(videoscript::Column::VideoId.is_in(keys.iter().copied()))
-            .all(&self.db)
+        let models = VideoScript::query()
+            .filter(VideoScript::video_id.is_in(keys.iter().copied()))
+            .get()
             .await?;
 
-        Ok(models
-            .into_iter()
-            .map(|model| (model.video_id, model))
-            .collect())
+        Ok(models.into_iter().map(|model| (model.video_id, model)).collect())
     }
 }

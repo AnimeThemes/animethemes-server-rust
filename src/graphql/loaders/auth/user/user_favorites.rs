@@ -1,17 +1,17 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, Condition, DatabaseConnection, EntityTrait, QueryFilter, Select};
+use laravel::db::{self, Builder, Condition};
+use laravel::model::MorphRelation;
 
-use crate::entities::user::favorite;
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::user::favorite_sort::FavoriteSort;
 use crate::graphql::loaders::group_by_query;
 use crate::graphql::types::auth::me::UserFavoritesFilterInput;
+use crate::models::content::Entry;
+use crate::models::user::Favorite;
 
-pub struct UserFavoritesLoader {
-    pub db: DatabaseConnection,
-}
+pub struct UserFavoritesLoader {}
 
 #[derive(Clone, Eq, PartialEq, Debug, Hash)]
 pub struct UserFavoritesLoaderQuery {
@@ -21,20 +21,20 @@ pub struct UserFavoritesLoaderQuery {
 
 impl UserFavoritesLoaderQuery {
     fn condition(&self) -> Condition {
-        let mut condition = Condition::all();
+        let mut condition = db::all(Vec::<Condition>::new());
 
         if let Some(filter) = &self.filter {
-            if let Some(entry_id) = filter.entry_id.clone() {
-                condition = condition
-                    .add(favorite::Column::FavoriteableId.eq(entry_id))
-                    .add(favorite::Column::FavoriteableType.eq(favorite::FavoriteableType::Entry));
+            if let Some(entry_id) = filter.entry_id {
+                condition &= Favorite::favoriteable
+                    .of::<Entry>()
+                    .exists_where(Entry::id.eq(entry_id));
             }
         }
 
         condition
     }
 
-    fn sort(&self, mut query: Select<favorite::Entity>) -> Select<favorite::Entity> {
+    fn sort(&self, mut query: Builder<Favorite>) -> Builder<Favorite> {
         if let Some(sorts) = &self.sort {
             for sort in sorts {
                 query = sort.apply_sort(query);
@@ -52,8 +52,8 @@ pub struct UserFavoritesLoaderKey {
 }
 
 impl Loader<UserFavoritesLoaderKey> for UserFavoritesLoader {
-    type Value = Vec<favorite::Model>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<Favorite>;
+    type Error = laravel::Error;
 
     async fn load(
         &self,
@@ -67,13 +67,13 @@ impl Loader<UserFavoritesLoaderKey> for UserFavoritesLoader {
         for (query, group_keys) in groups {
             let ids = group_keys.iter().map(|key| key.key).collect::<Vec<_>>();
 
-            let builder = favorite::Entity::find()
-                .filter(favorite::Column::UserId.is_in(ids))
+            let builder = Favorite::query()
+                .filter(Favorite::user_id.is_in(ids))
                 .filter(query.condition());
 
-            let builder = query.sort(builder).order_by_id_desc();
+            let builder = query.sort(builder).order_by(Favorite::id.desc());
 
-            let models = builder.all(&self.db).await?;
+            let models = builder.get().await?;
 
             let keys_by_id: HashMap<u64, &UserFavoritesLoaderKey> =
                 group_keys.into_iter().map(|key| (key.key, key)).collect();

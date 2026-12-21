@@ -1,18 +1,17 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{Context, Error, InputObject, Object, Result, ResultExt};
-use sea_orm::{ColumnTrait, Condition, DatabaseConnection, EntityTrait, Order, QueryFilter};
+use async_graphql::{Context, InputObject, Object, Result, ResultExt};
+use laravel::auth::Auth;
+use laravel::db::Direction;
 
 use crate::AppError;
-use crate::entities::list::{playlist, track};
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::playlist_sort::PlaylistSort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
 use crate::graphql::types::list::playlist::Playlist;
-use crate::middlewares::current_user::CurrentUser;
+use crate::models::auth::User;
+use crate::models::list::Playlist as PlaylistModel;
 use crate::policies::list::playlist::PlaylistPolicy;
-use crate::policies::{Policy, PolicyAction};
-use crate::scopes::list::playlist::public_playlists;
 
 #[derive(InputObject, Default)]
 struct PlaylistFilterInput {
@@ -26,16 +25,19 @@ pub struct PlaylistQuery;
 #[Object]
 impl PlaylistQuery {
     async fn playlist(&self, ctx: &Context<'_>, id: String) -> Result<Option<Playlist>> {
-        let user = ctx.data_opt::<CurrentUser>();
+        let auth = ctx.data::<Auth<User>>()?;
 
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let playlist = playlist::Entity::find_by_hashid(id)
-            .one(db)
+        let playlist = PlaylistModel::query()
+            .filter(PlaylistModel::hashid.eq(id))
+            .first()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
+            .ok_or(AppError::NotFound)
+            .extend()?;
 
-        PlaylistPolicy::check(user, PolicyAction::View, Some(&playlist)).authorize()?;
+        auth.authorize(PlaylistPolicy::view, &playlist)
+            .await
+            .map_err(AppError::from)
+            .extend()?;
 
         Ok(Some(playlist.into()))
     }
@@ -46,26 +48,26 @@ impl PlaylistQuery {
         pagination: Option<PaginationInput>,
         filter: Option<PlaylistFilterInput>,
         sort: Option<Vec<PlaylistSort>>,
-    ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Playlist, EmptyFields, EmptyFields>>
-    {
+    ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Playlist, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).extend()?;
+            pagination.validate(ctx).await.extend()?;
         }
 
-        let user = ctx.data_opt::<CurrentUser>();
+        let auth = ctx.data::<Auth<User>>()?;
 
-        PlaylistPolicy::check(user, PolicyAction::ViewAny, None).authorize()?;
-
-        let mut query = playlist::Entity::find().filter(public_playlists());
+        auth.authorize(PlaylistPolicy::view_any, ())
+            .await
+            .map_err(AppError::from)
+            .extend()?;
 
         let filter = filter.unwrap_or_default();
 
-        if let Some(name_like) = filter.name_like {
-            query = query.filter(playlist::Column::Name.like(name_like))
-        }
+        let mut query = PlaylistModel::query()
+            .filter(PlaylistModel::public())
+            .filter(filter.name_like.map(|v| PlaylistModel::name.like(v)));
 
         if filter.tracks_exist == Some(true) {
-            query = query.has_related(track::Entity, Condition::all())
+            query = query.has(PlaylistModel::tracks)
         }
 
         let mut cursor_sorts = sort
@@ -75,13 +77,16 @@ impl PlaylistQuery {
             .filter_map(PlaylistSort::cursor_sort)
             .collect::<Vec<_>>();
 
-        if !cursor_sorts
-            .iter()
-            .any(|sort| matches!(&sort.key, CursorSortKey::Column(playlist::Column::Id)))
-        {
+        if !cursor_sorts.iter().any(|sort| {
+            matches!(
+                &sort.key,
+                CursorSortKey::Column(column)
+                    if *column == PlaylistModel::id.name()
+            )
+        }) {
             cursor_sorts.push(CursorSort {
-                key: CursorSortKey::Column(playlist::Column::Id),
-                order: Order::Asc,
+                key: CursorSortKey::Column(PlaylistModel::id.name()),
+                order: Direction::Asc,
             });
         }
 

@@ -1,10 +1,9 @@
 use async_graphql::Enum;
-use sea_orm::sea_query::Expr;
-use sea_orm::{EntityTrait, Order, QueryOrder, Select};
+use laravel::db::{self, Builder, Direction};
 
-use crate::entities::content::image;
 use crate::graphql::cursor::{CursorSort, CursorSortKey};
 use crate::graphql::enums::sort::GraphQLSort;
+use crate::models::content::Image;
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]
 pub enum ImageSort {
@@ -18,36 +17,31 @@ pub enum ImageSort {
 }
 
 impl GraphQLSort for ImageSort {
-    type Entity = image::Entity;
+    type Model = Image;
 
-    fn cursor_sort(&self) -> Option<CursorSort<<Self::Entity as EntityTrait>::Column>> {
+    fn cursor_sort(&self) -> Option<CursorSort> {
         let (key, order) = match self {
-            Self::Id => (CursorSortKey::Column(image::Column::Id), Order::Asc),
-            Self::IdDesc => (CursorSortKey::Column(image::Column::Id), Order::Desc),
-            Self::CreatedAt => (CursorSortKey::Column(image::Column::CreatedAt), Order::Asc),
-            Self::CreatedAtDesc => (CursorSortKey::Column(image::Column::CreatedAt), Order::Desc),
-            Self::UpdatedAt => (CursorSortKey::Column(image::Column::UpdatedAt), Order::Asc),
-            Self::UpdatedAtDesc => (CursorSortKey::Column(image::Column::UpdatedAt), Order::Desc),
-            Self::Random => (
-                CursorSortKey::Random {
-                    id: image::Column::Id,
-                },
-                Order::Asc,
-            ),
+            Self::Id => (CursorSortKey::Column(Image::id.name()), Direction::Asc),
+            Self::IdDesc => (CursorSortKey::Column(Image::id.name()), Direction::Desc),
+            Self::CreatedAt => (CursorSortKey::Column(Image::created_at.name()), Direction::Asc),
+            Self::CreatedAtDesc => (CursorSortKey::Column(Image::created_at.name()), Direction::Desc),
+            Self::UpdatedAt => (CursorSortKey::Column(Image::updated_at.name()), Direction::Asc),
+            Self::UpdatedAtDesc => (CursorSortKey::Column(Image::updated_at.name()), Direction::Desc),
+            Self::Random => (CursorSortKey::Random { id: Image::id.name() }, Direction::Asc),
         };
 
         Some(CursorSort { key, order })
     }
 
-    fn apply_sort(&self, query: Select<Self::Entity>) -> Select<Self::Entity> {
+    fn apply_sort(&self, query: Builder<Self::Model>) -> Builder<Self::Model> {
         match self {
-            Self::Id => query.order_by_asc(image::Column::Id),
-            Self::IdDesc => query.order_by_desc(image::Column::Id),
-            Self::CreatedAt => query.order_by_asc(image::Column::CreatedAt),
-            Self::CreatedAtDesc => query.order_by_desc(image::Column::CreatedAt),
-            Self::UpdatedAt => query.order_by_asc(image::Column::UpdatedAt),
-            Self::UpdatedAtDesc => query.order_by_desc(image::Column::UpdatedAt),
-            Self::Random => query.order_by_asc(Expr::cust("RAND()")),
+            Self::Id => query.order_by(Image::id),
+            Self::IdDesc => query.order_by(Image::id.desc()),
+            Self::CreatedAt => query.order_by(Image::created_at),
+            Self::CreatedAtDesc => query.order_by(Image::created_at.desc()),
+            Self::UpdatedAt => query.order_by(Image::updated_at),
+            Self::UpdatedAtDesc => query.order_by(Image::updated_at.desc()),
+            Self::Random => query.order_by(db::random()),
         }
     }
 }

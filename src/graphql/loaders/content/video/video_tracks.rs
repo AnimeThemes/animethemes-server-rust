@@ -1,36 +1,27 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{
-    ColumnTrait, DatabaseConnection, EntityTrait, JoinType, QueryFilter, QuerySelect, RelationTrait,
-};
 
-use crate::entities::list::{playlist, track};
-use crate::enums::list::playlistvisibility::PlaylistVisibility;
+use crate::enums::list::PlaylistVisibility;
+use crate::models::list::{Playlist, Track};
 
-pub struct VideoTracksLoader {
-    pub db: DatabaseConnection,
-}
+pub struct VideoTracksLoader {}
 
 impl Loader<u64> for VideoTracksLoader {
-    type Value = Vec<track::Model>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<Track>;
+    type Error = laravel::Error;
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
-        let models = track::Entity::find()
-            .filter(track::Column::VideoId.is_in(keys))
-            .join(JoinType::InnerJoin, track::Relation::Playlist.def())
-            .filter(playlist::Column::Visibility.eq(PlaylistVisibility::Public))
-            .all(&self.db)
+        let models = Track::query()
+            .filter(Track::video_id.is_in(keys))
+            .has_where(Track::playlist, Playlist::visibility.eq(PlaylistVisibility::Public))
+            .get()
             .await?;
 
         let mut result: HashMap<u64, Self::Value> = HashMap::new();
 
         for model in models {
-            result
-                .entry(model.video_id.unwrap())
-                .or_default()
-                .push(model);
+            result.entry(model.video_id.unwrap()).or_default().push(model);
         }
 
         Ok(result)

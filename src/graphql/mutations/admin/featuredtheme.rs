@@ -1,16 +1,12 @@
-use async_graphql::{Context, Error, Object, Result, ResultExt};
-use loco_rs::app::AppContext;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use async_graphql::{Context, Object, Result, ResultExt};
+use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
-use crate::actions::entities::admin::featured_theme::{
-    SaveFeaturedThemeAction, SaveFeaturedThemeInput,
-};
-use crate::entities::admin::featuredtheme;
+use crate::actions::entities::admin::featured_theme::{SaveFeaturedThemeAction, SaveFeaturedThemeInput};
 use crate::graphql::types::admin::featuredtheme::FeaturedTheme;
-use crate::middlewares::current_user::CurrentUser;
+use crate::models::admin::FeaturedTheme as FeaturedThemeModel;
+use crate::models::auth::User;
 use crate::policies::admin::featuredtheme::FeaturedThemePolicy;
-use crate::policies::{Policy, PolicyAction};
 
 #[derive(Default)]
 pub struct FeaturedThemeMutation;
@@ -24,59 +20,61 @@ impl FeaturedThemeMutation {
         input: SaveFeaturedThemeInput,
     ) -> Result<FeaturedTheme> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
+            .extend()?;
 
         let model = if let Some(id) = id {
             Some(
-                featuredtheme::Entity::find_by_id(id)
-                    .one(db)
+                FeaturedThemeModel::query()
+                    .find(id)
                     .await?
-                    .ok_or_else(|| Error::from(AppError::NotFound))?,
+                    .ok_or(AppError::NotFound)
+                    .extend()?,
             )
         } else {
             None
         };
 
         if let Some(featuredtheme) = &model {
-            FeaturedThemePolicy::check(Some(user), PolicyAction::Update, Some(featuredtheme))
-                .authorize()
+            user.authorize(FeaturedThemePolicy::update, &featuredtheme)
+                .await
+                .map_err(AppError::from)
                 .extend()?;
         } else {
-            FeaturedThemePolicy::check(Some(user), PolicyAction::Create, None)
-                .authorize()
+            user.authorize(FeaturedThemePolicy::create, ())
+                .await
+                .map_err(AppError::from)
                 .extend()?;
         }
 
-        let featuredtheme =
-            SaveFeaturedThemeAction::save(ctx.data_unchecked::<AppContext>(), model, input, &user)
-                .await
-                .extend()?;
+        let featuredtheme = SaveFeaturedThemeAction::save(model, input, &user).await.extend()?;
 
         Ok(featuredtheme.into())
     }
 
     async fn delete_featured_theme(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let featuredtheme = featuredtheme::Entity::find_by_id(id)
-            .one(db)
+            .data::<Auth<User>>()?
+            .user()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
-
-        FeaturedThemePolicy::check(Some(user), PolicyAction::Delete, Some(&featuredtheme))
-            .authorize()
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        SaveFeaturedThemeAction::delete(ctx.data_unchecked::<AppContext>(), featuredtheme, &user)
+        let featuredtheme = FeaturedThemeModel::query()
+            .find(id)
+            .await?
+            .ok_or(AppError::NotFound)
+            .extend()?;
+
+        user.authorize(FeaturedThemePolicy::delete, &featuredtheme)
             .await
+            .map_err(AppError::from)
             .extend()?;
+
+        SaveFeaturedThemeAction::delete(featuredtheme, &user).await.extend()?;
 
         Ok(true)
     }

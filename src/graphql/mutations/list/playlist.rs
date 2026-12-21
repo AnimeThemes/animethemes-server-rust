@@ -1,54 +1,44 @@
-use async_graphql::{Context, Error, Object, Result, ResultExt};
-use loco_rs::app::AppContext;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use async_graphql::{Context, Object, Result, ResultExt};
+use laravel::auth::{Auth, Authorizable};
+use laravel::feature;
 
-use crate::AppError;
-use crate::actions::entities::list::playlist::create_playlist::{
-    CreatePlaylistAction, CreatePlaylistActionParameters,
-};
+use crate::actions::entities::list::playlist::create_playlist::{CreatePlaylistAction, CreatePlaylistActionParameters};
 use crate::actions::entities::list::playlist::delete_playlist::DeletePlaylistAction;
-use crate::actions::entities::list::playlist::update_playlist::{
-    UpdatePlaylistAction, UpdatePlaylistActionParameters,
-};
-use crate::entities::list::playlist;
-use crate::enums::features::Feature;
-use crate::features::functions::FeatureManager;
+use crate::actions::entities::list::playlist::update_playlist::{UpdatePlaylistAction, UpdatePlaylistActionParameters};
 use crate::graphql::types::list::playlist::Playlist;
-use crate::middlewares::current_user::CurrentUser;
+use crate::models::auth::User;
+use crate::models::list::Playlist as PlaylistModel;
 use crate::policies::list::playlist::PlaylistPolicy;
-use crate::policies::{Policy, PolicyAction};
+use crate::{AppError, features};
 
 #[derive(Default)]
 pub struct PlaylistMutation;
 
 #[Object]
 impl PlaylistMutation {
-    async fn create_playlist(
-        &self,
-        ctx: &Context<'_>,
-        input: CreatePlaylistActionParameters,
-    ) -> Result<Playlist> {
+    async fn create_playlist(&self, ctx: &Context<'_>, input: CreatePlaylistActionParameters) -> Result<Playlist> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let feature_manager = ctx.data_unchecked::<FeatureManager>();
-
-        feature_manager
-            .enabled(Feature::AllowPlaylistManagement, Some(&user.user))
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        PlaylistPolicy::check(Some(user), PolicyAction::Create, None)
-            .authorize()
+        if !feature::active(features::allow_playlist_management).await? {
+            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string())).extend()?;
+        }
+
+        user.authorize(PlaylistPolicy::create, ())
+            .await
+            .map_err(AppError::from)
             .extend()?;
 
         let playlist = CreatePlaylistAction::create(
-            ctx.data_unchecked::<AppContext>(),
             CreatePlaylistActionParameters {
-                user_id: user.user.clone().id,
+                user_id: user.id,
                 ..input
             },
-            user,
+            &user,
         )
         .await
         .extend()?;
@@ -63,67 +53,58 @@ impl PlaylistMutation {
         input: UpdatePlaylistActionParameters,
     ) -> Result<Playlist> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let feature_manager = ctx.data_unchecked::<FeatureManager>();
-
-        feature_manager
-            .enabled(Feature::AllowPlaylistManagement, Some(&user.user))
-            .extend()?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let playlist = playlist::Entity::find()
-            .filter(playlist::Column::Hashid.eq(id))
-            .one(db)
+            .data::<Auth<User>>()?
+            .user()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
-
-        PlaylistPolicy::check(Some(user), PolicyAction::Update, Some(&playlist))
-            .authorize()
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let playlist = UpdatePlaylistAction::update(
-            ctx.data_unchecked::<AppContext>(),
-            playlist,
-            input,
-            &user,
-        )
-        .await
-        .extend()?;
+        if !feature::active(features::allow_playlist_management).await? {
+            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string())).extend()?;
+        }
+
+        let playlist = PlaylistModel::query()
+            .filter(PlaylistModel::hashid.eq(id))
+            .first()
+            .await?
+            .ok_or(AppError::NotFound)
+            .extend()?;
+
+        user.authorize(PlaylistPolicy::update, &playlist)
+            .await
+            .map_err(AppError::from)
+            .extend()?;
+
+        let playlist = UpdatePlaylistAction::update(playlist, input, &user).await.extend()?;
 
         Ok(playlist.into())
     }
 
     async fn delete_playlist(&self, ctx: &Context<'_>, id: String) -> Result<bool> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))
-            .extend()?;
-
-        let feature_manager = ctx.data_unchecked::<FeatureManager>();
-
-        feature_manager
-            .enabled(Feature::AllowPlaylistManagement, Some(&user.user))
-            .extend()?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let playlist = playlist::Entity::find()
-            .filter(playlist::Column::Hashid.eq(id))
-            .one(db)
+            .data::<Auth<User>>()?
+            .user()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
-
-        PlaylistPolicy::check(Some(user), PolicyAction::Delete, Some(&playlist))
-            .authorize()
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let result =
-            DeletePlaylistAction::delete(ctx.data_unchecked::<AppContext>(), playlist, &user)
-                .await
-                .extend()?;
+        if !feature::active(features::allow_playlist_management).await? {
+            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string())).extend()?;
+        }
+
+        let playlist = PlaylistModel::query()
+            .filter(PlaylistModel::hashid.eq(id))
+            .first()
+            .await?
+            .ok_or(AppError::NotFound)
+            .extend()?;
+
+        user.authorize(PlaylistPolicy::delete, &playlist)
+            .await
+            .map_err(AppError::from)
+            .extend()?;
+
+        let result = DeletePlaylistAction::delete(playlist, &user).await.extend()?;
 
         Ok(result)
     }

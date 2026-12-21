@@ -1,21 +1,17 @@
 use async_graphql::{Context, Object, Result};
-use sea_orm::{DatabaseConnection, EntityTrait, QueryFilter};
 
-use crate::entities::admin::announcement;
 use crate::graphql::types::admin::announcement::Announcement;
-use crate::scopes::admin::announcement::current_announcement;
+use crate::models::admin::Announcement as AnnouncementModel;
 
 #[derive(Default)]
 pub struct AnnouncementQuery;
 
 #[Object]
 impl AnnouncementQuery {
-    async fn current_announcements(&self, ctx: &Context<'_>) -> Result<Vec<Announcement>> {
-        let db = ctx.data::<DatabaseConnection>()?;
+    async fn current_announcements(&self, _ctx: &Context<'_>) -> Result<Vec<Announcement>> {
+        let query = AnnouncementModel::query().filter(AnnouncementModel::current());
 
-        let query = announcement::Entity::find().filter(current_announcement());
-
-        let result = query.all(db).await?;
+        let result = query.get().await?;
 
         Ok(result.into_iter().map(Into::into).collect())
     }

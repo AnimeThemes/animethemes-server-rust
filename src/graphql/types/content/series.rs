@@ -1,25 +1,15 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::dataloader::DataLoader;
 use async_graphql::{ComplexObject, Context, Result, SimpleObject};
 
-use crate::entities::content::series;
 use crate::graphql::loaders::content::series::series_anime::SeriesAnimeLoader;
+use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::anime::Anime;
-use crate::graphql::types::content::anime_series::{
-    AnimeSeriesEdgeFields, SeriesAnimeConnection, SeriesAnimeEdge,
-};
+use crate::graphql::types::content::anime_series::{AnimeSeriesEdgeFields, SeriesAnimeConnection, SeriesAnimeEdge};
+use crate::models::content::{DraftSeries as DraftSeriesModel, Series as SeriesModel};
 
 #[derive(SimpleObject)]
 pub struct SeriesTitle {
     romaji: String,
-}
-
-impl From<&series::Model> for SeriesTitle {
-    fn from(model: &series::Model) -> Self {
-        Self {
-            romaji: model.title.clone(),
-        }
-    }
 }
 
 /// Represents a collection of related anime.
@@ -46,17 +36,9 @@ impl Series {
     async fn anime(
         &self,
         ctx: &Context<'_>,
-    ) -> Result<
-        Connection<
-            u64,
-            Anime,
-            EmptyFields,
-            AnimeSeriesEdgeFields,
-            SeriesAnimeConnection,
-            SeriesAnimeEdge,
-        >,
-    > {
-        let loader = ctx.data_unchecked::<DataLoader<SeriesAnimeLoader>>();
+    ) -> Result<Connection<u64, Anime, EmptyFields, AnimeSeriesEdgeFields, SeriesAnimeConnection, SeriesAnimeEdge>>
+    {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SeriesAnimeLoader>>();
 
         let rows = loader.load_one(self.id).await?.unwrap_or_default();
 
@@ -78,13 +60,34 @@ impl Series {
     }
 }
 
-impl From<series::Model> for Series {
-    fn from(model: series::Model) -> Self {
-        let title = SeriesTitle::from(&model);
+impl From<SeriesModel> for Series {
+    fn from(model: SeriesModel) -> Self {
         Self {
             id: model.id,
             slug: model.slug,
-            title,
+            title: SeriesTitle { romaji: model.title },
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftSeriesTitle {
+    romaji: Option<String>,
+}
+
+#[derive(SimpleObject)]
+pub struct DraftSeries {
+    pub id: u64,
+    pub title: DraftSeriesTitle,
+    pub slug: Option<String>,
+}
+
+impl From<DraftSeriesModel> for DraftSeries {
+    fn from(model: DraftSeriesModel) -> Self {
+        Self {
+            id: model.id,
+            slug: model.slug,
+            title: DraftSeriesTitle { romaji: model.title },
         }
     }
 }

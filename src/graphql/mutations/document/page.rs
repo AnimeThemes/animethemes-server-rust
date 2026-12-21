@@ -1,84 +1,65 @@
-use async_graphql::{Context, Error, Object, Result, ResultExt};
-use loco_rs::app::AppContext;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use async_graphql::{Context, Object, Result, ResultExt};
+use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::document::page::{SavePageAction, SavePageInput};
-use crate::entities::auth::role;
-use crate::entities::document::{page, page_roles};
 use crate::graphql::types::document::page::Page;
-use crate::middlewares::current_user::CurrentUser;
+use crate::models::auth::User;
+use crate::models::document::Page as PageModel;
 use crate::policies::document::page::PagePolicy;
-use crate::policies::{Policy, PolicyAction};
 
 #[derive(Default)]
 pub struct PageMutation;
 
 #[Object]
 impl PageMutation {
-    async fn save_page(
-        &self,
-        ctx: &Context<'_>,
-        id: Option<u64>,
-        input: SavePageInput,
-    ) -> Result<Page> {
+    async fn save_page(&self, ctx: &Context<'_>, id: Option<u64>, input: SavePageInput) -> Result<Page> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
+            .extend()?;
 
         let model = if let Some(id) = id {
-            Some(
-                page::Entity::find_by_id(id)
-                    .one(db)
-                    .await?
-                    .ok_or_else(|| Error::from(AppError::NotFound))?,
-            )
+            Some(PageModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?)
         } else {
             None
         };
 
-        let roles: Vec<(page_roles::Model, role::Model)> = vec![];
-
         if let Some(page) = &model {
-            PagePolicy::check(Some(user), PolicyAction::Update, Some((page, &roles)))
-                .authorize()
+            user.authorize(PagePolicy::update, &page)
+                .await
+                .map_err(AppError::from)
                 .extend()?;
         } else {
-            PagePolicy::check(Some(user), PolicyAction::Create, None)
-                .authorize()
+            user.authorize(PagePolicy::create, ())
+                .await
+                .map_err(AppError::from)
                 .extend()?;
         }
 
-        let page = SavePageAction::save(ctx.data_unchecked::<AppContext>(), model, input, &user)
-            .await
-            .extend()?;
+        let page = SavePageAction::save(model, input, &user).await.extend()?;
 
         Ok(page.into())
     }
 
     async fn delete_page(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let page = page::Entity::find_by_id(id)
-            .one(db)
+            .data::<Auth<User>>()?
+            .user()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
-
-        let roles: Vec<(page_roles::Model, role::Model)> = vec![];
-
-        PagePolicy::check(Some(user), PolicyAction::Delete, Some((&page, &roles)))
-            .authorize()
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        SavePageAction::delete(ctx.data_unchecked::<AppContext>(), page, &user)
+        let page = PageModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
+
+        user.authorize(PagePolicy::delete, &page)
             .await
+            .map_err(AppError::from)
             .extend()?;
+
+        SavePageAction::delete(page, &user).await.extend()?;
 
         Ok(true)
     }

@@ -1,20 +1,15 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
 use async_graphql::{Context, InputObject, Object, Result, ResultExt};
-use sea_orm::sea_query::Expr;
-use sea_orm::{
-    ColumnTrait, DatabaseConnection, EntityTrait, JoinType, Order, QueryFilter, QueryOrder,
-    QuerySelect, RelationTrait,
-};
+use laravel::db::{self, Condition, Direction};
+use laravel::model::Relation;
 
-use crate::entities::content::{anime, entry, entry_videos, theme};
-use crate::enums::content::animeformat::AnimeFormat;
-use crate::enums::content::themetype::ThemeType;
+use crate::enums::content::{AnimeFormat, ThemeType};
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::content::theme_sort::ThemeSort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
 use crate::graphql::types::content::theme::Theme;
-use crate::scopes::without_trashed;
+use crate::models::content::{Anime, Entry, Theme as ThemeModel};
 
 #[derive(InputObject, Default)]
 struct ThemeShuffleInput {
@@ -49,46 +44,44 @@ impl ThemeQuery {
             last: None,
         };
 
-        pagination.validate(ctx).extend()?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
+        pagination.validate(ctx).await.extend()?;
 
         let input = input.unwrap_or_default();
 
-        let mut query = theme::Entity::find()
-            .join(JoinType::InnerJoin, theme::Relation::Anime.def())
-            .join(JoinType::InnerJoin, theme::Relation::Entry.def())
-            .join(
-                JoinType::InnerJoin,
-                entry_videos::Relation::Entry.def().rev(),
-            )
-            .join(JoinType::InnerJoin, entry_videos::Relation::Video.def());
+        let mut condition = db::all(Vec::<Condition>::new());
+
+        let mut anime_condition = db::all(Vec::<Condition>::new());
+
+        let mut entry_condition = Entry::videos.exists();
 
         if let Some(r#type) = input.r#type {
-            query = query.filter(theme::Column::Type.is_in(r#type));
+            condition &= ThemeModel::r#type.is_in(r#type);
         }
 
         if let Some(format) = input.format {
-            query = query.filter(anime::Column::Format.eq(format));
+            anime_condition &= Anime::format.eq(format);
         }
 
         if let Some(year_gte) = input.year_gte {
-            query = query.filter(anime::Column::Year.gte(year_gte));
+            anime_condition &= Anime::year.ge(year_gte);
         }
 
         if let Some(year_lte) = input.year_lte {
-            query = query.filter(anime::Column::Year.lte(year_lte));
+            anime_condition &= Anime::year.le(year_lte);
         }
 
         if let Some(spoiler) = input.spoiler {
-            query = query.filter(entry::Column::Spoiler.eq(spoiler));
+            entry_condition &= Entry::spoiler.eq(spoiler);
         }
 
-        let themes = query
-            .distinct()
-            .order_by_asc(Expr::cust("RAND()"))
+        condition &= ThemeModel::anime.exists_where(anime_condition);
+        condition &= ThemeModel::entries.exists_where(entry_condition);
+
+        let themes = ThemeModel::query()
+            .filter(condition)
+            .order_by(db::random())
             .limit(first)
-            .all(db)
+            .get()
             .await?;
 
         Ok(themes.into_iter().map(Into::into).collect())
@@ -102,21 +95,14 @@ impl ThemeQuery {
         sort: Option<Vec<ThemeSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Theme, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).extend()?;
+            pagination.validate(ctx).await.extend()?;
         }
-
-        let mut query: sea_orm::prelude::Select<theme::Entity> =
-            theme::Entity::find().filter(without_trashed::<theme::Entity>());
 
         let filter = filter.unwrap_or_default();
 
-        if let Some(id_in) = filter.id_in {
-            query = query.filter(theme::Column::Id.is_in(id_in))
-        }
-
-        if let Some(r#type) = filter.r#type {
-            query = query.filter(theme::Column::Type.eq(r#type))
-        }
+        let query = ThemeModel::query()
+            .filter(filter.id_in.map(|v| ThemeModel::id.is_in(v)))
+            .filter(filter.r#type.map(|v| ThemeModel::r#type.eq(v)));
 
         let mut cursor_sorts = sort
             .as_deref()
@@ -125,13 +111,16 @@ impl ThemeQuery {
             .filter_map(ThemeSort::cursor_sort)
             .collect::<Vec<_>>();
 
-        if !cursor_sorts
-            .iter()
-            .any(|sort| matches!(&sort.key, CursorSortKey::Column(theme::Column::Id)))
-        {
+        if !cursor_sorts.iter().any(|sort| {
+            matches!(
+                &sort.key,
+                CursorSortKey::Column(column)
+                    if *column == ThemeModel::id.name()
+            )
+        }) {
             cursor_sorts.push(CursorSort {
-                key: CursorSortKey::Column(theme::Column::Id),
-                order: Order::Asc,
+                key: CursorSortKey::Column(ThemeModel::id.name()),
+                order: Direction::Asc,
             });
         }
 

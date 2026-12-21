@@ -1,101 +1,51 @@
-use std::str::FromStr;
+use laravel::auth::{Access, policy};
+use spatie_permission::HasRoles;
 
-use crate::entities::auth::role::{self, Roles};
-use crate::entities::document::{page, page_roles};
-use crate::enums::document::pageroletype::PageRoleType;
-use crate::middlewares::current_user::CurrentUser;
-use crate::policies::{Policy, PolicyAction, PolicyResponse, has_any_role};
+use crate::models::auth::{Roles, User};
+use crate::models::document::Page;
+use crate::policies::has_any_role;
 
 pub struct PagePolicy;
 
-impl Policy<(&page::Model, &Vec<(page_roles::Model, role::Model)>)> for PagePolicy {
-    fn authorize(
-        user: Option<&CurrentUser>,
-        action: &PolicyAction,
-        model: Option<(&page::Model, &Vec<(page_roles::Model, role::Model)>)>,
-    ) -> PolicyResponse {
-        match action {
-            PolicyAction::ViewAny => Self::view_any(),
-            PolicyAction::View => Self::view(user, model.expect("Model expected")),
-            PolicyAction::Create => Self::create(user.expect("Unauthenticated")),
-            PolicyAction::Update => Self::update(
-                user.expect("Unauthenticated"),
-                model.expect("Model expected"),
-            ),
-            PolicyAction::Delete => Self::delete(
-                user.expect("Unauthenticated"),
-                model.expect("Model expected"),
-            ),
-        }
-    }
-}
-
+#[policy]
 impl PagePolicy {
-    fn view_any() -> PolicyResponse {
-        PolicyResponse::Allow
+    fn before(user: &User, _ability: &str) -> Option<bool> {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Some(true);
+        }
+
+        None
     }
 
-    fn view(
-        user: Option<&CurrentUser>,
-        models: (&page::Model, &Vec<(page_roles::Model, role::Model)>),
-    ) -> PolicyResponse {
-        let (_, page_roles) = models;
-
-        if !page_roles
-            .iter()
-            .any(|(pivot, _)| pivot.r#type == PageRoleType::Viewer)
-        {
-            return PolicyResponse::Allow;
-        }
-
-        if let Some(user) = user
-            && has_any_role(
-                &user.roles,
-                page_roles
-                    .iter()
-                    .filter_map(|(_, role)| Roles::from_str(&role.name).ok())
-                    .collect::<Vec<_>>(),
-            )
-        {
-            return PolicyResponse::Allow;
-        }
-
-        PolicyResponse::DenyAsNotFound
+    pub fn view_any(_user: Option<&User>) -> Access {
+        Access::allow()
     }
 
-    fn create(user: &CurrentUser) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
-        }
-
-        PolicyResponse::Deny
+    pub async fn view(user: Option<&User>, _page: &Page) -> laravel::Result<Access> {
+        Ok(Access::allow())
     }
 
-    fn update(
-        user: &CurrentUser,
-        _models: (&page::Model, &Vec<(page_roles::Model, role::Model)>),
-    ) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn create(user: &User) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Admin]).await? {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyAsNotFound
+        Ok(Access::deny_with_status(403))
     }
 
-    fn delete(
-        user: &CurrentUser,
-        _models: (&page::Model, &Vec<(page_roles::Model, role::Model)>),
-    ) -> PolicyResponse {
-        let has_role = has_any_role(&user.roles, vec![Roles::Admin]);
-
-        if has_role {
-            return PolicyResponse::Allow;
+    pub async fn update(user: &User, _page: &Page) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Admin]).await? {
+            return Ok(Access::allow());
         }
 
-        PolicyResponse::DenyAsNotFound
+        Ok(Access::deny_as_not_found())
+    }
+
+    pub async fn delete(user: &User, _page: &Page) -> laravel::Result<Access> {
+        if user.has_any_role([Roles::Admin]).await? {
+            return Ok(Access::allow());
+        }
+
+        Ok(Access::deny_as_not_found())
     }
 }

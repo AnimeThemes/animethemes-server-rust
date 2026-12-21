@@ -113,10 +113,10 @@ impl SearchSort for SearchThemeSort {
         match self {
             SearchThemeSort::SongTitleRomaji => "song_title:asc",
             SearchThemeSort::SongTitleRomajiDesc => "song_title:desc",
-            SearchThemeSort::AnimeYear => "anime.year:asc",
-            SearchThemeSort::AnimeYearDesc => "anime.year:desc",
-            SearchThemeSort::AnimeSeason => "anime.season:asc",
-            SearchThemeSort::AnimeSeasonDesc => "anime.season:desc",
+            SearchThemeSort::AnimeYear => "anime_year:asc",
+            SearchThemeSort::AnimeYearDesc => "anime_year:desc",
+            SearchThemeSort::AnimeSeason => "anime_season:asc",
+            SearchThemeSort::AnimeSeasonDesc => "anime_season:desc",
             SearchThemeSort::CreatedAtDesc => "created_at:desc",
         }
     }

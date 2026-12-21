@@ -1,25 +1,48 @@
-use validator::ValidationError;
+use laravel::validation::{Field, RuleError, ValidationRule};
 
-fn require_char(text: &str, predicate: impl Fn(char) -> bool) -> Result<(), ValidationError> {
-    if text.chars().any(predicate) {
-        Ok(())
-    } else {
-        Err(ValidationError::new("invalid_text"))
+fn require_char(field: &Field<'_>, predicate: impl Fn(char) -> bool, message: &'static str) -> Result<(), RuleError> {
+    match field.value.and_then(|value| value.as_str()) {
+        Some(value) if value.chars().any(predicate) => Ok(()),
+        _ => Err(field.reject(message)),
     }
 }
 
-pub fn has_uppercase(value: &str) -> Result<(), ValidationError> {
-    require_char(value, char::is_uppercase)
+macro_rules! char_rule {
+    ($name:ident, $predicate:expr, $message:literal) => {
+        pub struct $name;
+
+        impl ValidationRule for $name {
+            fn implicit(&self) -> bool {
+                true
+            }
+
+            async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+                require_char(field, $predicate, $message)
+            }
+        }
+    };
 }
 
-pub fn has_lowercase(value: &str) -> Result<(), ValidationError> {
-    require_char(value, char::is_lowercase)
-}
+char_rule!(
+    HasUppercase,
+    char::is_uppercase,
+    "The :attribute must contain at least one uppercase letter."
+);
 
-pub fn has_number(value: &str) -> Result<(), ValidationError> {
-    require_char(value, char::is_numeric)
-}
+char_rule!(
+    HasLowercase,
+    char::is_lowercase,
+    "The :attribute must contain at least one lowercase letter."
+);
 
-pub fn has_symbol(value: &str) -> Result<(), ValidationError> {
-    require_char(value, |c| c.is_ascii_punctuation())
-}
+char_rule!(
+    HasNumber,
+    char::is_numeric,
+    "The :attribute must contain at least one number."
+);
+
+char_rule!(
+    HasSymbol,
+    |c: char| c.is_ascii_punctuation(),
+    "The :attribute must contain at least one symbol."
+);

@@ -1,12 +1,14 @@
-use loco_rs::app::AppContext;
+use laravel::event::{Event, listener};
+use laravel::model::Updated;
 
-use crate::AppError;
 use crate::actions::auth::roles::RoleAction;
-use crate::entities::auth::role::Roles;
-use crate::events::auth::user_verified::UserVerified;
+use crate::models::auth::{Roles, User};
 
-pub async fn assign_verified_role(ctx: &AppContext, event: &UserVerified) -> Result<(), AppError> {
-    RoleAction::assign_role(&ctx, &event.user, Roles::Verified).await?;
+#[listener]
+pub async fn assign_verified_role(event: Event<Updated<User>>) -> laravel::Result<()> {
+    if event.changes.has(User::email_verified_at) && event.model.email_verified_at.is_some() {
+        RoleAction::assign_role(&event.model, Roles::Verified).await?;
+    }
 
     Ok(())
 }

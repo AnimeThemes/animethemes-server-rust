@@ -1,82 +1,53 @@
-use loco_rs::app::AppContext;
-use sea_orm::ActiveValue::Set;
-use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, SelectExt,
-    TransactionTrait,
-};
-use validator::{ValidationError, ValidationErrors};
+use laravel::db;
+use laravel::model::create;
+use laravel::validation::Validate;
 
 use crate::AppError;
-use crate::entities::content::entry_videos;
-use crate::entities::user::watchhistory;
+use crate::models::auth::User;
+use crate::models::content::{Entry, Video};
+use crate::models::user::WatchHistory;
 
+#[derive(Validate)]
 pub struct MarkAsWatchedActionParameters {
+    #[validate(exists(Entry::id))]
     pub entry_id: u64,
+
+    #[validate(exists(Video::id))]
     pub video_id: u64,
+
+    #[validate(exists(User::id))]
     pub user_id: u64,
 }
 
 pub struct MarkAsWatchedAction;
 
 impl MarkAsWatchedAction {
-    async fn validate(
-        db: &DatabaseConnection,
-        params: &MarkAsWatchedActionParameters,
-    ) -> Result<(), AppError> {
-        let exists = entry_videos::Entity::find()
-            .filter(entry_videos::Column::EntryId.eq(params.entry_id))
-            .filter(entry_videos::Column::VideoId.eq(params.video_id))
-            .exists(db)
+    pub async fn create(input: MarkAsWatchedActionParameters) -> Result<WatchHistory, AppError> {
+        let transaction = db::begin().await?;
+
+        WatchHistory::query()
+            .filter(WatchHistory::entry_id.eq(input.entry_id))
+            .filter(WatchHistory::video_id.eq(input.video_id))
+            .filter(WatchHistory::user_id.eq(input.user_id))
+            .delete()
             .await?;
 
-        if !exists {
-            let mut errors = ValidationErrors::new();
+        let model = create!(WatchHistory {
+            entry_id: input.entry_id,
+            video_id: input.video_id,
+            user_id: input.user_id,
+        })
+        .await?;
 
-            let error = ValidationError::new("not_found")
-                .with_message("The entry video pair does not exist.".into());
-
-            errors.add("entry_id", error.clone());
-            errors.add("video_id", error);
-
-            return Err(AppError::Validation(errors));
-        }
-
-        Ok(())
-    }
-
-    pub async fn create(
-        ctx: &AppContext,
-        params: MarkAsWatchedActionParameters,
-    ) -> Result<watchhistory::Model, AppError> {
-        Self::validate(&ctx.db, &params).await?;
-
-        let txn = ctx.db.begin().await?;
-
-        watchhistory::Entity::delete_many()
-            .filter(watchhistory::Column::EntryId.eq(params.entry_id))
-            .filter(watchhistory::Column::VideoId.eq(params.video_id))
-            .filter(watchhistory::Column::UserId.eq(params.user_id))
-            .exec(&txn)
-            .await?;
-
-        let model = watchhistory::ActiveModel {
-            entry_id: Set(params.entry_id),
-            video_id: Set(params.video_id),
-            user_id: Set(params.user_id),
-            ..Default::default()
-        };
-
-        let model = model.insert(&txn).await?;
-
-        txn.commit().await?;
+        transaction.commit().await?;
 
         Ok(model)
     }
 
-    pub async fn delete_all(ctx: &AppContext, user_id: u64) -> Result<(), AppError> {
-        watchhistory::Entity::delete_many()
-            .filter(watchhistory::Column::UserId.eq(user_id))
-            .exec(&ctx.db)
+    pub async fn delete_all(user_id: u64) -> Result<(), AppError> {
+        WatchHistory::query()
+            .filter(WatchHistory::user_id.eq(user_id))
+            .delete()
             .await?;
 
         Ok(())

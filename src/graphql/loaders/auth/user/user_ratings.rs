@@ -1,16 +1,14 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Select};
+use laravel::db::Builder;
 
-use crate::entities::user::rating;
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::user::rating_sort::RatingSort;
 use crate::graphql::loaders::group_by_query;
+use crate::models::user::Rating;
 
-pub struct UserRatingsLoader {
-    pub db: DatabaseConnection,
-}
+pub struct UserRatingsLoader {}
 
 #[derive(Clone, Eq, PartialEq, Debug, Hash)]
 pub struct UserRatingsLoaderQuery {
@@ -18,7 +16,7 @@ pub struct UserRatingsLoaderQuery {
 }
 
 impl UserRatingsLoaderQuery {
-    fn sort(&self, mut query: Select<rating::Entity>) -> Select<rating::Entity> {
+    fn sort(&self, mut query: Builder<Rating>) -> Builder<Rating> {
         if let Some(sorts) = &self.sort {
             for sort in sorts {
                 query = sort.apply_sort(query);
@@ -36,8 +34,8 @@ pub struct UserRatingsLoaderKey {
 }
 
 impl Loader<UserRatingsLoaderKey> for UserRatingsLoader {
-    type Value = Vec<rating::Model>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<Rating>;
+    type Error = laravel::Error;
 
     async fn load(
         &self,
@@ -51,11 +49,11 @@ impl Loader<UserRatingsLoaderKey> for UserRatingsLoader {
         for (query, group_keys) in groups {
             let ids = group_keys.iter().map(|key| key.key).collect::<Vec<_>>();
 
-            let builder = rating::Entity::find().filter(rating::Column::UserId.is_in(ids));
+            let builder = Rating::query().filter(Rating::user_id.is_in(ids));
 
             let builder = query.sort(builder);
 
-            let models = builder.all(&self.db).await?;
+            let models = builder.get().await?;
 
             let keys_by_id: HashMap<u64, &UserRatingsLoaderKey> =
                 group_keys.into_iter().map(|key| (key.key, key)).collect();

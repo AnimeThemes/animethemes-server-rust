@@ -1,16 +1,14 @@
 use std::collections::HashMap;
 
 use async_graphql::dataloader::Loader;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Select};
+use laravel::db::Builder;
 
-use crate::entities::list::playlist;
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::playlist_sort::PlaylistSort;
 use crate::graphql::loaders::group_by_query;
+use crate::models::list::Playlist;
 
-pub struct UserPlaylistsLoader {
-    pub db: DatabaseConnection,
-}
+pub struct UserPlaylistsLoader {}
 
 #[derive(Clone, Eq, PartialEq, Debug, Hash)]
 pub struct UserPlaylistsLoaderQuery {
@@ -18,7 +16,7 @@ pub struct UserPlaylistsLoaderQuery {
 }
 
 impl UserPlaylistsLoaderQuery {
-    fn sort(&self, mut query: Select<playlist::Entity>) -> Select<playlist::Entity> {
+    fn sort(&self, mut query: Builder<Playlist>) -> Builder<Playlist> {
         if let Some(sorts) = &self.sort {
             for sort in sorts {
                 query = sort.apply_sort(query);
@@ -45,8 +43,8 @@ impl UserPlaylistsLoaderKey {
 }
 
 impl Loader<UserPlaylistsLoaderKey> for UserPlaylistsLoader {
-    type Value = Vec<playlist::Model>;
-    type Error = sea_orm::DbErr;
+    type Value = Vec<Playlist>;
+    type Error = laravel::Error;
 
     async fn load(
         &self,
@@ -60,11 +58,11 @@ impl Loader<UserPlaylistsLoaderKey> for UserPlaylistsLoader {
         for (query, group_keys) in groups {
             let ids = group_keys.iter().map(|key| key.key).collect::<Vec<_>>();
 
-            let builder = playlist::Entity::find().filter(playlist::Column::UserId.is_in(ids));
+            let builder = Playlist::query().filter(Playlist::user_id.is_in(ids));
 
             let builder = query.sort(builder);
 
-            let models = builder.all(&self.db).await?;
+            let models = builder.get().await?;
 
             let keys_by_id: HashMap<u64, &UserPlaylistsLoaderKey> =
                 group_keys.into_iter().map(|key| (key.key, key)).collect();

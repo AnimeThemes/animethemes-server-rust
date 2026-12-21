@@ -1,6 +1,6 @@
 use async_graphql::SimpleObject;
 
-use crate::entities::content::audio;
+use crate::models::content::Audio as AudioModel;
 
 /// Represents the audio track of a video.
 ///
@@ -23,13 +23,13 @@ pub struct Audio {
     pub size: i32,
 }
 
-impl From<audio::Model> for Audio {
-    fn from(model: audio::Model) -> Self {
+impl From<AudioModel> for Audio {
+    fn from(model: AudioModel) -> Self {
         Self {
             id: model.id,
             basename: model.basename.clone(),
             filename: model.filename.clone(),
-            link: model.link(),
+            link: model.link().ok().unwrap_or_default(),
             mimetype: model.mimetype,
             path: model.path,
             size: model.size,

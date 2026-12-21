@@ -1,1 +1,3 @@
-pub mod playlistvisibility;
+mod playlistvisibility;
+
+pub use playlistvisibility::PlaylistVisibility;

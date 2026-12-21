@@ -1,12 +1,12 @@
 use async_graphql::SimpleObject;
 
-use crate::entities::auth::role;
+use crate::models::auth::Role as RoleModel;
 
 /// Represents an assignable label for users that provides a configured group of permissions.
 #[derive(SimpleObject)]
 pub struct Role {
     /// The primary key of the resource
-    pub id: u64,
+    pub id: i64,
     /// The label of the resource
     pub name: String,
     /// The hex representation of the color used to distinguish the resource
@@ -17,8 +17,8 @@ pub struct Role {
     pub priority: i32,
 }
 
-impl From<role::Model> for Role {
-    fn from(model: role::Model) -> Self {
+impl From<RoleModel> for Role {
+    fn from(model: RoleModel) -> Self {
         Self {
             id: model.id,
             name: model.name,

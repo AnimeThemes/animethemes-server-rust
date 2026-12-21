@@ -1,80 +1,51 @@
-use async_graphql::{Context, Error, Object, Result, ResultExt};
-use loco_rs::app::AppContext;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use async_graphql::{Context, Object, Result, ResultExt};
+use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::series::{SaveSeriesAction, SaveSeriesInput};
-use crate::entities::content::series;
-use crate::graphql::types::content::series::Series;
-use crate::middlewares::current_user::CurrentUser;
+use crate::graphql::types::content::SavedContent;
+use crate::models::auth::User;
+use crate::models::content::Series as SeriesModel;
 use crate::policies::content::series::SeriesPolicy;
-use crate::policies::{Policy, PolicyAction};
 
 #[derive(Default)]
 pub struct SeriesMutation;
 
 #[Object]
 impl SeriesMutation {
-    async fn save_series(
-        &self,
-        ctx: &Context<'_>,
-        id: Option<u64>,
-        input: SaveSeriesInput,
-    ) -> Result<Series> {
+    async fn save_series(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveSeriesInput) -> Result<SavedContent> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
+            .data::<Auth<User>>()?
+            .user()
+            .await?
+            .ok_or(AppError::Unauthenticated)
+            .extend()?;
 
-        let db = ctx.data::<DatabaseConnection>()?;
+        let id = SaveSeriesAction::save(id, input, &user).await.extend()?;
 
-        let model = if let Some(id) = id {
-            Some(
-                series::Entity::find_by_id(id)
-                    .one(db)
-                    .await?
-                    .ok_or_else(|| Error::from(AppError::NotFound))?,
-            )
-        } else {
-            None
-        };
-
-        if let Some(series) = &model {
-            SeriesPolicy::check(Some(user), PolicyAction::Update, Some(series))
-                .authorize()
-                .extend()?;
-        } else {
-            SeriesPolicy::check(Some(user), PolicyAction::Create, None)
-                .authorize()
-                .extend()?;
-        }
-
-        let series =
-            SaveSeriesAction::save(ctx.data_unchecked::<AppContext>(), model, input, &user)
-                .await
-                .extend()?;
-
-        Ok(series.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_series(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
-            .data::<CurrentUser>()
-            .map_err(|_| Error::from(AppError::Unauthenticated))?;
-
-        let db = ctx.data::<DatabaseConnection>()?;
-
-        let series = series::Entity::find_by_id(id)
-            .one(db)
+            .data::<Auth<User>>()?
+            .user()
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?;
-
-        SeriesPolicy::check(Some(user), PolicyAction::Delete, Some(&series))
-            .authorize()
+            .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        SaveSeriesAction::delete(ctx.data_unchecked::<AppContext>(), series, &user)
+        let series = SeriesModel::query()
+            .find(id)
+            .await?
+            .ok_or(AppError::NotFound)
+            .extend()?;
+
+        user.authorize(SeriesPolicy::delete, &series)
             .await
+            .map_err(AppError::from)
             .extend()?;
+
+        SaveSeriesAction::delete(series, &user).await.extend()?;
 
         Ok(true)
     }
