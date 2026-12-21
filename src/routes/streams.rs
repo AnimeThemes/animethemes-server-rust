@@ -43,17 +43,17 @@ pub fn routes(route: &mut Router, config: &MediaConfig) {
             .middleware(RequireFeature::new(allow_script_downloading));
     };
 
-    match config.audio_url.as_deref() {
+    match config.audio_domain.as_deref() {
         Some(host) => route.domain(host).group(audio_routes),
         None => audio_routes(route),
     };
 
-    match config.video_url.as_deref() {
+    match config.video_domain.as_deref() {
         Some(host) => route.domain(host).group(video_routes),
         None => video_routes(route),
     };
 
-    match config.script_url.as_deref() {
+    match config.script_domain.as_deref() {
         Some(host) => route.domain(host).group(script_routes),
         None => script_routes(route),
     };

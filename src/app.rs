@@ -32,8 +32,24 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            let media = config.section::<MediaConfig>();
+
+            let app_url = url::Url::parse(&config.app.url.to_string()).expect("Invalid APP_URL");
+
+            let hosts = [
+                app_url.host_str(),
+                media.video_domain.as_deref(),
+                media.audio_domain.as_deref(),
+                media.script_domain.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+
             middleware
+                .trust_hosts(hosts)
                 .web(|web| {
                     web.prepend(middleware::trusted_origin)
                         .append(inertia::middleware(HandleInertiaRequests));
