@@ -1,18 +1,33 @@
 use laravel::config::Section;
 use laravel::http::{Next, Request, Response, middleware};
+use subtle::ConstantTimeEq;
 
 use crate::config::client::ClientConfig;
+use crate::config::graphql::GraphqlConfig;
 
 #[middleware]
-pub async fn trusted_origin(config: Section<ClientConfig>, mut request: Request, next: Next) -> Response {
+pub async fn trusted_origin(
+    config: Section<ClientConfig>,
+    graphql: Section<GraphqlConfig>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     let safe_method = matches!(request.method().as_str(), "GET" | "HEAD");
 
-    let trusted = match request.header("origin") {
-        Some(origin) => {
-            origin == &config.client_url || (request.path() == "/graphql" && origin == &laravel::config().app.url)
+    let is_internal = match request.header("x-api-token") {
+        Some(token) => {
+            !graphql.api_token.is_empty() && bool::from(token.as_bytes().ct_eq(graphql.api_token.as_bytes()))
         }
-        None => safe_method && matches!(request.header("sec-fetch-site"), Some("same-origin" | "none")),
+        None => false,
     };
+
+    let trusted = is_internal
+        || match request.header("origin") {
+            Some(origin) => {
+                origin == &config.client_url || (request.path() == "/graphql" && origin == &laravel::config().app.url)
+            }
+            None => safe_method && matches!(request.header("sec-fetch-site"), Some("same-origin" | "none")),
+        };
 
     if !trusted {
         request.headers_mut().remove("cookie");
