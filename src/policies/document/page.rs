@@ -1,5 +1,4 @@
 use laravel::auth::{Access, policy};
-use spatie_permission::HasRoles;
 
 use crate::models::auth::{Roles, User};
 use crate::models::document::Page;
@@ -21,31 +20,31 @@ impl PagePolicy {
         Access::allow()
     }
 
-    pub async fn view(user: Option<&User>, _page: &Page) -> laravel::Result<Access> {
-        Ok(Access::allow())
+    pub fn view(user: Option<&User>, _page: &Page) -> Access {
+        Access::allow()
     }
 
-    pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
-            return Ok(Access::allow());
+    pub fn create(user: &User) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_with_status(403))
+        Access::deny_with_status(403)
     }
 
-    pub async fn update(user: &User, _page: &Page) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
-            return Ok(Access::allow());
+    pub fn update(user: &User, _page: &Page) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn delete(user: &User, _page: &Page) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
-            return Ok(Access::allow());
+    pub fn delete(user: &User, _page: &Page) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 }

@@ -1,5 +1,4 @@
 use laravel::auth::{Access, policy};
-use spatie_permission::HasRoles;
 
 use crate::enums::list::PlaylistVisibility;
 use crate::models::auth::{Roles, Sanctions, User};
@@ -52,27 +51,27 @@ impl PlaylistTrackPolicy {
         Access::deny_as_not_found()
     }
 
-    pub async fn create(user: &User, playlist: &Playlist) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Verified]).await? && playlist.user_id == user.id {
-            return Ok(Access::allow());
+    pub fn create(user: &User, playlist: &Playlist) -> Access {
+        if has_any_role(&user.roles, &[Roles::Verified]) && playlist.user_id == user.id {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn update(user: &User, playlist: &Playlist) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Verified]).await? && playlist.user_id == user.id {
-            return Ok(Access::allow());
+    pub fn update(user: &User, playlist: &Playlist) -> Access {
+        if has_any_role(&user.roles, &[Roles::Verified]) && playlist.user_id == user.id {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn delete(user: &User, playlist: &Playlist) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Verified]).await? && playlist.user_id == user.id {
-            return Ok(Access::allow());
+    pub fn delete(user: &User, playlist: &Playlist) -> Access {
+        if has_any_role(&user.roles, &[Roles::Verified]) && playlist.user_id == user.id {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 }

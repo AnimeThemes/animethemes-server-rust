@@ -1,5 +1,4 @@
 use laravel::auth::{Access, policy};
-use spatie_permission::HasRoles;
 
 use crate::models::auth::{Roles, User};
 use crate::models::content::Audio;
@@ -17,19 +16,19 @@ impl AudioPolicy {
         None
     }
 
-    pub async fn update(user: &User, _audio: &Audio) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin, Roles::Encoder]).await? {
-            return Ok(Access::allow());
+    pub fn update(user: &User, _audio: &Audio) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn delete(user: &User, _audio: &Audio) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin, Roles::Encoder]).await? {
-            return Ok(Access::allow());
+    pub fn delete(user: &User, _audio: &Audio) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 }

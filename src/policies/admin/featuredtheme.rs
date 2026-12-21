@@ -1,6 +1,5 @@
 use laravel::auth::{Access, policy};
 use laravel::time::Dates;
-use spatie_permission::HasRoles;
 
 use crate::models::admin::FeaturedTheme;
 use crate::models::auth::{Roles, User};
@@ -30,27 +29,27 @@ impl FeaturedThemePolicy {
         Access::allow()
     }
 
-    pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
-            return Ok(Access::allow());
+    pub fn create(user: &User) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_with_status(403))
+        Access::deny_with_status(403)
     }
 
-    pub async fn update(user: &User, _featuredtheme: &FeaturedTheme) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
-            return Ok(Access::allow());
+    pub fn update(user: &User, _featuredtheme: &FeaturedTheme) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn delete(user: &User, _featuredtheme: &FeaturedTheme) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
-            return Ok(Access::allow());
+    pub fn delete(user: &User, _featuredtheme: &FeaturedTheme) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 }

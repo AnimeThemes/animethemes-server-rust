@@ -1,9 +1,8 @@
 use laravel::auth::{Access, policy};
-use spatie_permission::HasRoles;
 
 use crate::models::auth::{Roles, Sanctions, User};
 use crate::models::user::Favorite;
-use crate::policies::get_sanction;
+use crate::policies::{get_sanction, has_any_role};
 
 pub struct FavoritePolicy;
 
@@ -36,43 +35,43 @@ impl FavoritePolicy {
         Access::deny_as_not_found()
     }
 
-    pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Verified]).await? {
-            return Ok(Access::allow());
+    pub fn create(user: &User) -> Access {
+        if has_any_role(&user.roles, &[Roles::Verified]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny("Please verify your email to favorite an entity"))
+        Access::deny("Please verify your email to favorite an entity")
     }
 
-    pub async fn update(user: &User, favorite: &Favorite) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Verified]).await? && favorite.user_id == user.id {
-            return Ok(Access::allow());
+    pub fn update(user: &User, favorite: &Favorite) -> Access {
+        if has_any_role(&user.roles, &[Roles::Verified]) && favorite.user_id == user.id {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn delete(user: &User, favorite: &Favorite) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Verified]).await? && favorite.user_id == user.id {
-            return Ok(Access::allow());
+    pub fn delete(user: &User, favorite: &Favorite) -> Access {
+        if has_any_role(&user.roles, &[Roles::Verified]) && favorite.user_id == user.id {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn update_favorites(user: &User, owner: &User) -> laravel::Result<Access> {
-        if user.id == owner.id && user.has_any_role([Roles::Verified]).await? {
-            return Ok(Access::allow());
+    pub fn update_favorites(user: &User, owner: &User) -> Access {
+        if user.id == owner.id && has_any_role(&user.roles, &[Roles::Verified]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn delete_favorites(user: &User, owner: &User) -> laravel::Result<Access> {
-        if user.id == owner.id && user.has_any_role([Roles::Verified]).await? {
-            return Ok(Access::allow());
+    pub fn delete_favorites(user: &User, owner: &User) -> Access {
+        if user.id == owner.id && has_any_role(&user.roles, &[Roles::Verified]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 }
