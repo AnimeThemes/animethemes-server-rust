@@ -1,13 +1,13 @@
-use laravel::model::{BelongsTo, HasMany, model};
+use laravel::model::{BelongsTo, HasMany, Hooks, MorphRelation, model};
 use laravel::time::Timestamp;
 
 use crate::enums::LocalizedEnum;
 use crate::enums::content::ThemeType;
 use crate::models::Nameable;
-use crate::models::content::{Anime, Entry, Song, ThemeGroup};
+use crate::models::content::{Anime, Entry, Resource, Song, ThemeGroup};
 use crate::search::documents::ThemeDocument;
 
-#[model(table = "themes", searchable(document = ThemeDocument))]
+#[model(table = "themes", hooks, searchable(document = ThemeDocument))]
 pub struct Theme {
     #[key]
     #[column("theme_id")]
@@ -71,5 +71,19 @@ impl Nameable for Theme {
         }
 
         Ok(name.trim().to_owned())
+    }
+}
+
+impl Hooks for Theme {
+    async fn deleting(&self) -> laravel::Result<()> {
+        for model in Resource::query()
+            .has_where(Resource::resourceable.of::<Entry>(), Entry::theme_id.eq(self.id))
+            .get()
+            .await?
+        {
+            model.delete().await?;
+        }
+
+        Ok(())
     }
 }

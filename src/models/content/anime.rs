@@ -1,14 +1,14 @@
-use laravel::model::{BelongsToMany, HasMany, MorphMany, model};
+use laravel::model::{BelongsToMany, HasMany, Hooks, MorphMany, MorphRelation, Relation, model};
 use laravel::time::Timestamp;
 
 use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::models::Nameable;
 use crate::models::content::anime_series::AnimeSeriesPivot;
 use crate::models::content::anime_studios::AnimeStudioPivot;
-use crate::models::content::{Image, Resource, Series, Studio, Synonym, Theme};
+use crate::models::content::{Entry, Image, Resource, Series, Studio, Synonym, Theme};
 use crate::search::documents::AnimeDocument;
 
-#[model(table = "anime", morph = "anime", searchable(document = AnimeDocument))]
+#[model(table = "anime", morph = "anime", hooks, searchable(document = AnimeDocument))]
 pub struct Anime {
     #[key]
     #[column("anime_id")]
@@ -69,5 +69,34 @@ impl Nameable for Anime {
 
     async fn get_name(&mut self) -> laravel::Result<String> {
         Ok(self.title.clone())
+    }
+}
+
+impl Hooks for Anime {
+    async fn deleting(&self) -> laravel::Result<()> {
+        for model in Synonym::query().filter(Synonym::synonymable.is(self)).get().await? {
+            model.delete().await?;
+        }
+
+        for model in Resource::query().filter(Resource::resourceable.is(self)).get().await? {
+            model.delete().await?;
+        }
+
+        for model in Resource::query()
+            .has_where(
+                Resource::resourceable.of::<Entry>(),
+                Entry::theme.exists_where(Theme::anime_id.eq(self.id)),
+            )
+            .get()
+            .await?
+        {
+            model.delete().await?;
+        }
+
+        for model in Image::query().filter(Image::imageable.is(self)).get().await? {
+            model.delete().await?;
+        }
+
+        Ok(())
     }
 }

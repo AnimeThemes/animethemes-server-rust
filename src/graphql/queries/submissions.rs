@@ -1,11 +1,11 @@
 use async_graphql::connection::{Connection, DefaultConnectionName, EdgeNameType, EmptyFields, OpaqueCursor};
-use async_graphql::{Context, Enum, InputObject, Object, OutputType, Result, ResultExt};
+use async_graphql::{Context, InputObject, Object, OutputType, Result, ResultExt};
 use laravel::auth::{Auth, Authorizable};
-use laravel::db::{Condition, Direction};
+use laravel::db::Direction;
 use laravel::model::Relation;
 
 use crate::AppError;
-use crate::enums::SubmissionStatus;
+use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::submission::SubmissionSort;
@@ -14,29 +14,6 @@ use crate::graphql::types::content::submissions::Submission;
 use crate::models::auth::User as UserModel;
 use crate::models::content::{Anime, Artist, DraftAnime, DraftArtist, Submission as SubmissionModel};
 use crate::policies::user::submission::SubmissionPolicy;
-
-#[derive(Enum, Copy, Clone, Eq, PartialEq)]
-pub enum SubmissionType {
-    Anime,
-    Artist,
-}
-
-impl SubmissionType {
-    pub fn of(model: &SubmissionModel) -> Self {
-        if model.artist_submission_id.is_some() {
-            Self::Artist
-        } else {
-            Self::Anime
-        }
-    }
-
-    pub fn condition(self) -> Condition {
-        match self {
-            Self::Anime => SubmissionModel::artist_submission_id.is_null(),
-            Self::Artist => SubmissionModel::artist_submission_id.is_not_null(),
-        }
-    }
-}
 
 #[derive(InputObject, Default)]
 pub struct SubmissionFilterInput {
@@ -119,7 +96,7 @@ impl SubmissionQuery {
 
         let query = SubmissionModel::query()
             .filter(filter.status.map(|v| SubmissionModel::status.eq(v)))
-            .filter(filter.r#type.map(SubmissionType::condition))
+            .filter(filter.r#type.map(|v| SubmissionModel::r#type.eq(v)))
             .filter(filter.anime_id.map(|v| SubmissionModel::anime_id.eq(v)))
             .filter(filter.artist_id.map(|v| SubmissionModel::artist_id.eq(v)))
             .filter(filter.moderator_id.map(|v| SubmissionModel::moderator_id.eq(v)))

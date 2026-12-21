@@ -5,6 +5,7 @@ use laravel::feature;
 use crate::models::auth::{Roles, User};
 use crate::policies::has_any_role;
 use crate::policies::list::playlist::PlaylistPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 use crate::{AppError, features};
 
 #[derive(SimpleObject)]
@@ -62,16 +63,16 @@ impl Permissions {
             });
         }
 
-        if has_any_role(&user.roles, &[Roles::Verified]) {
+        if !user.can(SubmissionPolicy::create, ()).await? {
             return Ok(PermissionsResult {
-                allow: true,
-                reason: None,
+                allow: false,
+                reason: Some("You must be verified to make a submission.".to_string()),
             });
         }
 
         Ok(PermissionsResult {
-            allow: false,
-            reason: Some("You must be verified to make a submission.".to_string()),
+            allow: true,
+            reason: None,
         })
     }
 

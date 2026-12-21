@@ -316,11 +316,9 @@ impl UploadImageAction {
             ));
         }
 
-        let source = edge
-            .image_submission
-            .as_ref()
-            .and_then(|draft| draft.path.clone())
-            .ok_or(AppError::NotFound)?;
+        let mut draft = edge.image_submission.as_ref().cloned().ok_or(AppError::NotFound)?;
+
+        let source = draft.path.clone().ok_or(AppError::NotFound)?;
 
         input.entity.ensure_exists().await?;
 
@@ -333,6 +331,8 @@ impl UploadImageAction {
         storage::disk(&config.image_submission_disk)?
             .move_to_disk_as(&storage::disk(&config.image_disk)?, &source, &path)
             .await?;
+
+        draft.update().path(Some(path.clone())).await?;
 
         let image = Self::attach(input.entity, &path).await?;
 

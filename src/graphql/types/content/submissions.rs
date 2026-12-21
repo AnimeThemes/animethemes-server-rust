@@ -1,7 +1,7 @@
 use async_graphql::{ComplexObject, Context, Object, Result, SimpleObject};
 use laravel::time::Timestamp;
 
-use crate::enums::SubmissionStatus;
+use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
 use crate::graphql::loaders::content::global::animeseries::AnimeSeriesModelLoader;
 use crate::graphql::loaders::content::global::animestudio::AnimeStudioModelLoader;
@@ -21,7 +21,6 @@ use crate::graphql::loaders::content::submissions::{
     SubmissionComparisonLoader, SubmissionComparisonLoaderKey, SubmissionEdgeLoader,
 };
 use crate::graphql::loaders::loaders::SharedDataLoader;
-use crate::graphql::queries::submissions::SubmissionType;
 use crate::graphql::types::auth::user::User;
 use crate::graphql::types::content::anime::{Anime, DraftAnime};
 use crate::graphql::types::content::anime_series::AnimeSeries;
@@ -398,6 +397,7 @@ impl SubmissionComparison {
         Ok(loader.load_one(synonym_id).await?.map(Into::into))
     }
 
+    /// The artist member pending an update
     async fn artist_member(&self, ctx: &Context<'_>) -> Result<Option<ArtistMember>> {
         let Some(id) = self.artist_member_id else {
             return Ok(None);
@@ -408,6 +408,7 @@ impl SubmissionComparison {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
+    /// The theme staff pending an update
     async fn theme_staff(&self, ctx: &Context<'_>) -> Result<Option<ThemeStaff>> {
         let Some(id) = self.theme_staff_id else {
             return Ok(None);
@@ -418,6 +419,7 @@ impl SubmissionComparison {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
+    /// The image pending an update
     async fn image(&self, ctx: &Context<'_>) -> Result<Option<Image>> {
         let Some(image_id) = self.image_id else {
             return Ok(None);
@@ -688,7 +690,7 @@ impl SubmissionEdge {
 impl From<SubmissionModel> for Submission {
     fn from(model: SubmissionModel) -> Self {
         Self {
-            r#type: SubmissionType::of(&model),
+            r#type: model.r#type,
             changed_fields: model.changed_fields.clone().map(|fields| fields.0).unwrap_or_default(),
             artist_id: model.artist_id,
             artist_submission_id: model.artist_submission_id,

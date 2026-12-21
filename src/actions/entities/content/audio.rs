@@ -58,10 +58,7 @@ impl AudioAction {
 
         user.authorize(VideoPolicy::update, &video).await?;
 
-        let basename = std::path::Path::new(&file.client_name)
-            .with_extension("ogg")
-            .to_string_lossy()
-            .into_owned();
+        let basename = file.basename("ogg")?;
 
         let probe = ffprobe(&file.path).await?;
 

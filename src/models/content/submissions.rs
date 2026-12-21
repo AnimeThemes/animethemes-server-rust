@@ -2,7 +2,7 @@ use laravel::db::Json;
 use laravel::model::{BelongsTo, HasOne, model};
 use laravel::time::Timestamp;
 
-use crate::enums::SubmissionStatus;
+use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::models::auth::User;
 use crate::models::content::{Anime, Artist, DraftAnime, DraftArtist, DraftImage};
 
@@ -19,6 +19,7 @@ pub struct Submission {
     pub moderator_notes: Option<String>,
     pub moderator_id: Option<u64>,
     pub status: SubmissionStatus,
+    pub r#type: SubmissionType,
 
     /// The changes requested to the new/existing anime
     pub anime_submission_id: Option<u64>,

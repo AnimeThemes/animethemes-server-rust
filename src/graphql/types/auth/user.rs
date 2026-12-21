@@ -3,13 +3,14 @@ use async_graphql::{ComplexObject, Context, Object, Result, ResultExt, SimpleObj
 use laravel::auth::{Auth, Authorizable};
 use laravel::db::Direction;
 
+use crate::enums::SubmissionType;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::playlist_sort::PlaylistSort;
 use crate::graphql::enums::sort::submission::SubmissionSort;
 use crate::graphql::enums::sort::user::favorite_sort::FavoriteSort;
 use crate::graphql::inputs::pagination_input::PaginationInput;
-use crate::graphql::queries::submissions::{SubmissionConnectionEdge, SubmissionType};
+use crate::graphql::queries::submissions::SubmissionConnectionEdge;
 use crate::graphql::types::content::submissions::Submission;
 use crate::graphql::types::list::playlist::Playlist;
 use crate::graphql::types::user::favorite::Favorite;
@@ -204,7 +205,7 @@ impl User {
 
         let query = SubmissionModel::query()
             .filter(SubmissionModel::user_id.eq(self.id))
-            .filter(r#type.map(SubmissionType::condition));
+            .filter(r#type.map(|v| SubmissionModel::r#type.eq(v)));
 
         let mut cursor_sorts = sort
             .as_deref()

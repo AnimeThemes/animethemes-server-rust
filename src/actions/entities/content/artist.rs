@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use crate::actions::entities::BuilderExt;
 use crate::actions::entities::content::submissions::authorize_submission;
-use crate::enums::SubmissionStatus;
+use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{Artist, DraftArtist, Submission};
@@ -130,6 +130,7 @@ impl SaveArtistAction {
             .await?;
 
         let submission = Submission::create()
+            .r#type(SubmissionType::Artist)
             .artist_id(Some(id))
             .artist_submission_id(Some(draft.id))
             .changed_fields(Some(Json(changed_fields)))
@@ -148,7 +149,7 @@ impl SaveArtistAction {
 
         let mut submission = Submission::query()
             .filter(Submission::id.eq(submission_id))
-            .filter(Submission::artist_submission_id.is_not_null())
+            .filter(Submission::r#type.eq(SubmissionType::Artist))
             .lock_for_update()
             .first_or_fail()
             .await?;

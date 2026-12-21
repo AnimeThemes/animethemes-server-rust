@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, BelongsToMany, MorphMany, Relation, model};
+use laravel::model::{BelongsTo, BelongsToMany, Hooks, MorphMany, MorphRelation, Relation, model};
 use laravel::time::Timestamp;
 
 use crate::enums::LocalizedEnum;
@@ -8,7 +8,7 @@ use crate::models::content::entry_videos::EntryVideoPivot;
 use crate::models::content::{Resource, Theme, Video};
 use crate::search::documents::EntryDocument;
 
-#[model(table = "entries", searchable(document = EntryDocument))]
+#[model(table = "entries", hooks, searchable(document = EntryDocument))]
 pub struct Entry {
     #[key]
     #[column("entry_id")]
@@ -79,5 +79,15 @@ impl Nameable for Entry {
         }
 
         Ok(name)
+    }
+}
+
+impl Hooks for Entry {
+    async fn deleting(&self) -> laravel::Result<()> {
+        for model in Resource::query().filter(Resource::resourceable.is(self)).get().await? {
+            model.delete().await?;
+        }
+
+        Ok(())
     }
 }

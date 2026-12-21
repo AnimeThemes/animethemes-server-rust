@@ -102,6 +102,10 @@ impl TemporaryFile {
         Ok(file)
     }
 
+    pub fn basename(&self, extension: &str) -> Result<String, AppError> {
+        media_name(&self.client_name, extension).map_err(|_| invalid("file", "The file name is invalid."))
+    }
+
     pub fn sibling(&self, name: &str) -> PathBuf {
         self.directory.join(name)
     }
@@ -225,17 +229,27 @@ pub async fn move_on_disks(disks: &[String], from: &str, to: &str) -> laravel::R
     Ok(())
 }
 
-pub fn validate_media_path(path: &str, extension: &str) -> laravel::Result<(String, String)> {
-    let path = path.trim().trim_matches('/');
+fn media_name(name: &str, extension: &str) -> Result<String, ()> {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
 
-    let name = basename(path);
+    let stem = Path::new(name)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().trim().to_owned())
+        .unwrap_or_default();
+
+    if stem.is_empty() || stem.starts_with('.') || stem.chars().any(char::is_control) {
+        return Err(());
+    }
+
+    Ok(format!("{stem}.{extension}"))
+}
+
+pub fn validate_media_path(path: &str, extension: &str) -> Result<(String, String), AppError> {
+    let path = path.trim().trim_matches('/');
 
     let directory = dirname(path).trim().trim_matches('/');
 
-    let name = std::path::Path::new(name)
-        .with_extension(extension)
-        .to_string_lossy()
-        .into_owned();
+    let name = media_name(basename(path), extension).map_err(|_| invalid("path", "The file name is invalid."))?;
 
     if directory.is_empty() {
         return Ok((name.clone(), name));

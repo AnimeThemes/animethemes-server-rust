@@ -14,7 +14,7 @@ use crate::enums::LocalizedEnum;
 use crate::enums::content::{VideoOverlap, VideoSource};
 use crate::events::storage::StoredFileOrphaned;
 use crate::graphql::types::Sometimes;
-use crate::jobs::BackfillAudioJob;
+use crate::jobs::{BackfillAudioJob, DiscordVideoNotificationType, SendDiscordVideoNotificationJob};
 use crate::models::auth::User;
 use crate::models::content::{Anime, Entry, EntryVideo, Theme, Video, VideoScript};
 use crate::policies::content::video::VideoPolicy;
@@ -95,10 +95,7 @@ impl VideoAction {
 
         let config = laravel::config().section::<MediaConfig>().clone();
 
-        let basename = std::path::Path::new(&file.client_name)
-            .with_extension("webm")
-            .to_string_lossy()
-            .into_owned();
+        let basename = file.basename("webm")?;
 
         let probe = ffprobe(&file.path).await?;
 
@@ -203,6 +200,17 @@ impl VideoAction {
                 .dispatch()
                 .await?;
             }
+
+            SendDiscordVideoNotificationJob {
+                video_id: video.id,
+                notification_type: if existing.is_some() {
+                    DiscordVideoNotificationType::Updated
+                } else {
+                    DiscordVideoNotificationType::Added
+                },
+            }
+            .dispatch()
+            .await?;
 
             tx.commit().await?;
 

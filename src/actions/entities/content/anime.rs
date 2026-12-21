@@ -6,8 +6,8 @@ use laravel::validation::{Sometimes as LaravelSometimes, Validate};
 use serde::Deserialize;
 
 use crate::actions::entities::BuilderExt;
-use crate::enums::SubmissionStatus;
 use crate::enums::content::{AnimeFormat, AnimeSeason};
+use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{Anime, DraftAnime, Submission};
@@ -137,6 +137,7 @@ impl SaveAnimeAction {
 
         let submission = Submission::create()
             .anime_id(id)
+            .r#type(SubmissionType::Anime)
             .anime_submission_id(Some(draft.id))
             .changed_fields(Some(Json(changed_fields)))
             .user_id(Some(user.id))
@@ -150,16 +151,16 @@ impl SaveAnimeAction {
     }
 
     async fn review_submission(submission_id: u64, input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
         let mut submission = Submission::query()
             .filter(Submission::id.eq(submission_id))
-            .filter(Submission::artist_submission_id.is_null())
+            .filter(Submission::r#type.eq(SubmissionType::Anime))
             .lock_for_update()
             .first_or_fail()
             .await?;
 
         user.authorize(SubmissionPolicy::update, &submission).await?;
-
-        let tx = laravel::db::begin().await?;
 
         submission
             .update()

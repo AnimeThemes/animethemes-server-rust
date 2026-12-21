@@ -25,6 +25,7 @@ use crate::graphql::loaders::content::artist::artist_resources::ArtistResourcesL
 use crate::graphql::loaders::content::artist::artist_songstaffs::ArtistSongStaffsLoader;
 use crate::graphql::loaders::content::artist::artist_synonyms::ArtistSynonymsLoader;
 use crate::graphql::loaders::content::artist::artist_themestaffs::ArtistThemeStaffsLoader;
+use crate::graphql::loaders::content::entry::entry_resources::EntryResourcesLoader;
 use crate::graphql::loaders::content::entry::entry_videos::EntryVideosLoader;
 use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
 use crate::graphql::loaders::content::global::animeseries::AnimeSeriesModelLoader;
@@ -149,6 +150,7 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(ArtistThemeStaffsLoader {}, can_bypass))
             .data(loader(SeriesAnimeLoader {}, can_bypass))
             .data(loader(SongResourcesLoader {}, can_bypass))
+            .data(loader(EntryResourcesLoader {}, can_bypass))
             .data(loader(SongThemesLoader {}, can_bypass))
             .data(loader(SongStaffsLoader {}, can_bypass))
             .data(loader(StudioAnimeLoader {}, can_bypass))

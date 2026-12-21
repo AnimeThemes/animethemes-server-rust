@@ -41,10 +41,7 @@ impl VideoScriptAction {
 
         user.authorize(VideoPolicy::update, &video).await?;
 
-        let name = std::path::Path::new(&file.client_name)
-            .with_extension("txt")
-            .to_string_lossy()
-            .into_owned();
+        let name = file.basename("txt")?;
 
         let contents = tokio::fs::read(&file.path).await.map_err(AppError::internal)?;
 

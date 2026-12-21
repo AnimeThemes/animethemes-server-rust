@@ -1,7 +1,7 @@
 use laravel::event::{Event, listener};
 use laravel::model::{Created, Updated};
 
-use crate::enums::{LocalizedEnum, SubmissionStatus};
+use crate::enums::{LocalizedEnum, SubmissionStatus, SubmissionType};
 use crate::events::discord::{SubmissionNotification, dispatch_discord_notification};
 use crate::models::content::Submission;
 
@@ -18,7 +18,7 @@ pub async fn submission_created(event: Event<Created<Submission>>) -> laravel::R
         ))
         .await?;
 
-    let (kind, name) = if submission.artist_submission_id.is_some() {
+    let (kind, name) = if submission.r#type == SubmissionType::Artist {
         let draft = submission
             .artist_submission
             .as_ref()

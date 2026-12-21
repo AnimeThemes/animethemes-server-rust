@@ -10,7 +10,7 @@ pub struct SubmissionPolicy;
 #[policy]
 impl SubmissionPolicy {
     pub fn view_any(user: &User) -> Access {
-        if has_any_role(&user.roles, &[Roles::Admin]) {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
             Access::allow()
         } else {
             Access::deny_with_status(403)
@@ -22,7 +22,7 @@ impl SubmissionPolicy {
             return Access::allow();
         }
 
-        if has_any_role(&user.roles, &[Roles::Admin]) {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
             return Access::allow();
         }
 
@@ -30,7 +30,7 @@ impl SubmissionPolicy {
     }
 
     pub fn create(user: &User) -> Access {
-        if has_any_role(&user.roles, &[Roles::Verified]) {
+        if has_any_role(&user.roles, &[Roles::Patron]) {
             return Access::allow();
         }
 
@@ -42,7 +42,7 @@ impl SubmissionPolicy {
             return Access::deny_with_status(403);
         }
 
-        if has_any_role(&user.roles, &[Roles::Admin]) {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
             return Access::allow();
         }
 

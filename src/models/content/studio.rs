@@ -1,4 +1,4 @@
-use laravel::model::{BelongsToMany, MorphMany, model};
+use laravel::model::{BelongsToMany, Hooks, MorphMany, MorphRelation, model};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
@@ -6,7 +6,7 @@ use crate::models::content::anime_studios::AnimeStudioPivot;
 use crate::models::content::{Anime, Image, Resource};
 use crate::search::documents::StudioDocument;
 
-#[model(table = "studios", morph = "studio", searchable(document = StudioDocument))]
+#[model(table = "studios", morph = "studio", hooks, searchable(document = StudioDocument))]
 pub struct Studio {
     #[key]
     #[column("studio_id")]
@@ -45,5 +45,19 @@ impl Nameable for Studio {
 
     async fn get_name(&mut self) -> laravel::Result<String> {
         Ok(self.name.clone())
+    }
+}
+
+impl Hooks for Studio {
+    async fn deleting(&self) -> laravel::Result<()> {
+        for model in Resource::query().filter(Resource::resourceable.is(self)).get().await? {
+            model.delete().await?;
+        }
+
+        for model in Image::query().filter(Image::imageable.is(self)).get().await? {
+            model.delete().await?;
+        }
+
+        Ok(())
     }
 }
