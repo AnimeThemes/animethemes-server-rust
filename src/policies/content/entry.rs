@@ -1,5 +1,4 @@
 use laravel::auth::{Access, policy};
-use spatie_permission::HasRoles;
 
 use crate::models::auth::{Roles, User};
 use crate::models::content::{Entry, EntryVideo};
@@ -25,52 +24,43 @@ impl EntryPolicy {
         Access::allow()
     }
 
-    pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user
-            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
-            .await?
-        {
-            return Ok(Access::allow());
+    pub fn create(user: &User) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_with_status(403))
+        Access::deny_with_status(403)
     }
 
-    pub async fn update(user: &User, _entry: &Entry) -> laravel::Result<Access> {
-        if user
-            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
-            .await?
-        {
-            return Ok(Access::allow());
+    pub fn update(user: &User, _entry: &Entry) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn delete(user: &User, _entry: &Entry) -> laravel::Result<Access> {
-        if user
-            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
-            .await?
-        {
-            return Ok(Access::allow());
+    pub fn delete(user: &User, _entry: &Entry) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn attach_video(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin, Roles::Encoder]).await? {
-            return Ok(Access::allow());
+    pub fn attach_video(user: &User) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn detach_video(user: &User, _pivot: &EntryVideo) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin, Roles::Encoder]).await? {
-            return Ok(Access::allow());
+    pub fn detach_video(user: &User, _pivot: &EntryVideo) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 }

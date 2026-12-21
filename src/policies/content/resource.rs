@@ -1,5 +1,4 @@
 use laravel::auth::{Access, policy};
-use spatie_permission::HasRoles;
 
 use crate::models::auth::{Roles, User};
 use crate::models::content::Resource;
@@ -25,36 +24,27 @@ impl ResourcePolicy {
         Access::allow()
     }
 
-    pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user
-            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
-            .await?
-        {
-            return Ok(Access::allow());
+    pub fn create(user: &User) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_with_status(403))
+        Access::deny_with_status(403)
     }
 
-    pub async fn update(user: &User, _resource: &Resource) -> laravel::Result<Access> {
-        if user
-            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
-            .await?
-        {
-            return Ok(Access::allow());
+    pub fn update(user: &User, _resource: &Resource) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 
-    pub async fn delete(user: &User, _resource: &Resource) -> laravel::Result<Access> {
-        if user
-            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
-            .await?
-        {
-            return Ok(Access::allow());
+    pub fn delete(user: &User, _resource: &Resource) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
+            return Access::allow();
         }
 
-        Ok(Access::deny_as_not_found())
+        Access::deny_as_not_found()
     }
 }
