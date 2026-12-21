@@ -93,7 +93,7 @@ impl Hooks for Entry {
         let mut favorites = Favorite::query()
             .filter(Favorite::favoriteable.is(self))
             .lazy_by_id(100);
-        
+
         while let Some(favorite) = favorites.try_next().await? {
             favorite.delete().await?;
         }
