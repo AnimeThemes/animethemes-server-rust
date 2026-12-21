@@ -13,5 +13,7 @@ pub fn routes(route: &mut Router) {
             route.get("/verify-email/{id}/{hash}", verification::verify);
         });
 
-    route.fallback(async || laravel::abort(404));
+    route
+        .fallback(async || laravel::abort(404))
+        .without_middleware::<HandleInertiaRequests>();
 }

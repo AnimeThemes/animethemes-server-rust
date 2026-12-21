@@ -7,6 +7,7 @@ use serde_json::json;
 
 use crate::config::services::Services;
 use crate::features;
+use crate::jobs::discord_notification::throttle_discord;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -27,6 +28,10 @@ pub struct SendDiscordVideoNotificationJob {
     retry_for = 15.minutes(),
 )]
 impl SendDiscordVideoNotificationJob {
+    fn middleware(&self) -> throttle_discord {
+        throttle_discord
+    }
+
     async fn handle(self, config: Section<Services>) -> laravel::Result<()> {
         if !feature::active(features::allow_discord_notifications).await? {
             return Ok(());
