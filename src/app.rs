@@ -38,6 +38,7 @@ pub fn configure() -> ApplicationBuilder {
             let app_url = url::Url::parse(&config.app.url.to_string()).expect("Invalid APP_URL");
 
             let hosts = [
+                Some("server-rs"),
                 app_url.host_str(),
                 media.video_domain.as_deref(),
                 media.audio_domain.as_deref(),
