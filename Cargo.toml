@@ -38,6 +38,7 @@ lettre = { version = "0.11", default-features = false, features = [
     "tokio1",
     "builder",
 ] }
+url = "2.5.9"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]
