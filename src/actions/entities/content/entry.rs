@@ -1,11 +1,17 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::Entry;
+use crate::models::content::{
+    DraftEntry, DraftTheme, Entry, SubmissionComparison, SubmissionComparisonType, SubmissionEdge, Theme,
+};
+use crate::policies::content::entry::EntryPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveEntryInput")]
@@ -13,10 +19,13 @@ pub struct SaveEntryInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
+    pub submission_id: Option<u64>,
+
+    #[validate(exists(Theme::id))]
     pub theme_id: Option<u64>,
 
-    pub submission_theme_id: Option<u64>,
+    #[validate(exists(DraftTheme::id))]
+    pub theme_submission_id: Option<u64>,
 
     #[validate(min_length(1), max_length(100))]
     pub episodes: Sometimes<Option<String>>,
@@ -24,23 +33,64 @@ pub struct SaveEntryInput {
     #[validate(min_length(1), max_length(500))]
     pub notes: Sometimes<Option<String>>,
 
-    #[validate(required_without(id))]
     pub nsfw: Option<bool>,
 
-    #[validate(required_without(id))]
     pub spoiler: Option<bool>,
 
-    #[validate(required_without(id), min_value(1), max_value(100))]
+    #[validate(min_value(1), max_value(100))]
     pub version: Option<i32>,
 }
 
 pub struct SaveEntryAction;
 
 impl SaveEntryAction {
-    pub async fn save(entry: Option<Entry>, mut input: SaveEntryInput, _user: &User) -> Result<Entry, AppError> {
-        input.id = entry.as_ref().map(|a| a.id);
+    pub async fn save(id: Option<u64>, mut input: SaveEntryInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
         input.validate().await.map_err(AppError::from)?;
+
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(id, input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Entry::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(id: Option<u64>, input: SaveEntryInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
+        let submission = submission(input.submission_id, user).await?;
+
+        let draft = DraftEntry::create()
+            .version(input.version)
+            .nsfw(input.nsfw)
+            .spoiler(input.spoiler)
+            .when_defined(input.episodes, |b, v| b.episodes(v))
+            .when_defined(input.notes, |b, v| b.notes(v))
+            .await?;
+
+        comparison(
+            &submission,
+            SubmissionComparisonType::Entry,
+            SubmissionComparison::create().theme_id(input.theme_id).entry_id(id),
+            SubmissionEdge::create()
+                .theme_submission_id(input.theme_submission_id)
+                .entry_submission_id(Some(draft.id)),
+        )
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(entry: Option<Entry>, input: SaveEntryInput, user: &User) -> Result<Entry, AppError> {
+        user.authorize(EntryPolicy::create, ()).await?;
 
         let values = Entry::create()
             .when_some(input.theme_id, |b, v| b.theme_id(v))

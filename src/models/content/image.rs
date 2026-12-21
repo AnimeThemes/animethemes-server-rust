@@ -1,11 +1,10 @@
-use laravel::config;
 use laravel::db::Builder;
 use laravel::model::{Column, MorphTo, MorphType, model, morph};
 use laravel::time::Timestamp;
 use laravel_sortable::Sortable;
 
-use crate::config::media::MediaConfig;
 use crate::enums::content::ImageFacet;
+use crate::models::Nameable;
 use crate::models::content::{Anime, Artist, Studio};
 
 #[morph]
@@ -34,15 +33,6 @@ pub struct Image {
     pub imageable: MorphTo<Option<ImageableType>>,
 }
 
-impl Image {
-    pub fn link(&self) -> String {
-        let config = config();
-        let config = config.section::<MediaConfig>();
-
-        format!("{}/{}", config.image_url, self.path)
-    }
-}
-
 impl Sortable for Image {
     fn order_column() -> Column<Self, i64> {
         Self::depth
@@ -52,8 +42,51 @@ impl Sortable for Image {
         let imageable_type = model.get(Self::imageable_type).copied().unwrap_or_default();
         let imageable_id = model.get(Self::imageable_id).copied().unwrap_or_default();
 
-        Self::query().filter(Self::imageable_type.eq(imageable_type) & Self::imageable_id.eq(imageable_id))
+        let facet = model.get(Self::facet).copied().unwrap_or(ImageFacet::LargeCover);
+
+        Self::query().filter(
+            Self::imageable_type.eq(imageable_type) & Self::imageable_id.eq(imageable_id) & Self::facet.eq(facet),
+        )
     }
 }
 
 laravel_sortable::sortable_hooks!(Image);
+
+#[model(table = "draft_images")]
+pub struct DraftImage {
+    #[key]
+    pub id: u64,
+    pub facet: Option<ImageFacet>,
+    pub path: Option<String>,
+    pub mimetype: Option<String>,
+    #[default]
+    pub created_at: Timestamp,
+}
+
+impl Nameable for Image {
+    fn label(&self) -> &'static str {
+        "Image"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.path.clone())
+    }
+}
+
+impl Nameable for ImageableType {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Anime(model) => model.label(),
+            Self::Artist(model) => model.label(),
+            Self::Studio(model) => model.label(),
+        }
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        match self {
+            Self::Anime(model) => model.get_name().await,
+            Self::Artist(model) => model.get_name().await,
+            Self::Studio(model) => model.get_name().await,
+        }
+    }
+}

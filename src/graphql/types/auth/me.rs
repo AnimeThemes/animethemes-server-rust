@@ -1,11 +1,13 @@
-use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{ComplexObject, Context, InputObject, Result, SimpleObject};
+use async_graphql::connection::{Connection, DefaultConnectionName, EmptyFields, OpaqueCursor};
+use async_graphql::{ComplexObject, Context, InputObject, Result, ResultExt, SimpleObject};
 use laravel::db::Direction;
 use laravel::time::Timestamp;
 
+use crate::enums::SubmissionType;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::playlist_sort::PlaylistSort;
+use crate::graphql::enums::sort::submission::SubmissionSort;
 use crate::graphql::enums::sort::user::favorite_sort::FavoriteSort;
 use crate::graphql::enums::sort::user::rating_sort::RatingSort;
 use crate::graphql::enums::sort::user::watchhistory_sort::WatchHistorySort;
@@ -18,13 +20,16 @@ use crate::graphql::loaders::auth::user::user_ratings::{
 };
 use crate::graphql::loaders::auth::user::user_roles::UserRolesLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
+use crate::graphql::queries::submissions::SubmissionConnectionEdge;
 use crate::graphql::types::auth::role::Role;
+use crate::graphql::types::content::submissions::Submission;
 use crate::graphql::types::list::playlist::Playlist;
 use crate::graphql::types::user::favorite::Favorite;
 use crate::graphql::types::user::rating::Rating;
 use crate::graphql::types::user::watchhistory::WatchHistory;
 use crate::graphql::utils::{format_datetime, format_option_datetime};
 use crate::models::auth::User;
+use crate::models::content::Submission as SubmissionModel;
 use crate::models::list::Playlist as PlaylistModel;
 use crate::models::user::WatchHistory as WatchHistoryModel;
 
@@ -191,5 +196,53 @@ impl Me {
             .unwrap_or_default();
 
         Ok(models.into_iter().map(Rating::from).collect())
+    }
+
+    /// The submissions of the authenticated user.
+    async fn submissions(
+        &self,
+        ctx: &Context<'_>,
+        pagination: Option<PaginationInput>,
+        r#type: Option<SubmissionType>,
+        sort: Option<Vec<SubmissionSort>>,
+    ) -> Result<
+        Connection<
+            OpaqueCursor<PaginationCursor>,
+            Submission,
+            EmptyFields,
+            EmptyFields,
+            DefaultConnectionName,
+            SubmissionConnectionEdge,
+        >,
+    > {
+        if let Some(pagination) = &pagination {
+            pagination.validate(ctx).await.extend()?;
+        }
+
+        let query = SubmissionModel::query()
+            .filter(SubmissionModel::user_id.eq(self.id))
+            .filter(r#type.map(|v| SubmissionModel::r#type.eq(v)));
+
+        let mut cursor_sorts = sort
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(SubmissionSort::cursor_sort)
+            .collect::<Vec<_>>();
+
+        if !cursor_sorts.iter().any(|sort| {
+            matches!(
+                &sort.key,
+                CursorSortKey::Column(column)
+                    if *column == SubmissionModel::id.name()
+            )
+        }) {
+            cursor_sorts.push(CursorSort {
+                key: CursorSortKey::Column(SubmissionModel::id.name()),
+                order: Direction::Asc,
+            });
+        }
+
+        cursor_paginate(query, ctx, cursor_sorts, pagination).await
     }
 }

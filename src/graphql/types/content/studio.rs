@@ -11,7 +11,7 @@ use crate::graphql::types::content::image::Image;
 use crate::graphql::types::content::imageable::{ImageableConnection, ImageableEdge, ImageableEdgeFields};
 use crate::graphql::types::content::resource::ExternalResource;
 use crate::graphql::types::content::resourceable::{ResourceableConnection, ResourceableEdge, ResourceableEdgeFields};
-use crate::models::content::Studio as StudioModel;
+use crate::models::content::{DraftStudio as DraftStudioModel, Studio as StudioModel};
 
 /// Represents a company that produces anime.
 ///
@@ -140,6 +140,23 @@ impl Studio {
 
 impl From<StudioModel> for Studio {
     fn from(model: StudioModel) -> Self {
+        Self {
+            id: model.id,
+            slug: model.slug,
+            name: model.name,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftStudio {
+    pub id: u64,
+    pub name: Option<String>,
+    pub slug: Option<String>,
+}
+
+impl From<DraftStudioModel> for DraftStudio {
+    fn from(model: DraftStudioModel) -> Self {
         Self {
             id: model.id,
             slug: model.slug,

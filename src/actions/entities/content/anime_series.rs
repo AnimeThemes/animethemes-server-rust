@@ -1,10 +1,16 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::models::auth::User;
-use crate::models::content::AnimeSeries;
+use crate::models::content::{
+    AnimeSeries, DraftSeries, Series, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
+};
+use crate::policies::content::anime::AnimePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveAnimeSeriesInput")]
@@ -12,28 +18,63 @@ pub struct SaveAnimeSeriesInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
+    pub submission_id: Option<u64>,
+
     pub anime_id: Option<u64>,
 
-    pub submission_anime_id: Option<u64>,
-
-    #[validate(required_without(id))]
+    #[validate(exists(Series::id))]
     pub series_id: Option<u64>,
 
-    pub submission_series_id: Option<u64>,
+    #[validate(exists(DraftSeries::id))]
+    pub series_submission_id: Option<u64>,
 }
 
 pub struct SaveAnimeSeriesAction;
 
 impl SaveAnimeSeriesAction {
-    pub async fn save(
-        animeseries: Option<AnimeSeries>,
-        mut input: SaveAnimeSeriesInput,
-        _user: &User,
-    ) -> Result<AnimeSeries, AppError> {
-        input.id = animeseries.as_ref().map(|a| a.id);
+    pub async fn save(id: Option<u64>, mut input: SaveAnimeSeriesInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
         input.validate().await.map_err(AppError::from)?;
+
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(id, input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(AnimeSeries::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(id: Option<u64>, input: SaveAnimeSeriesInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
+        let submission = submission(input.submission_id, user).await?;
+
+        let edge = comparison(
+            &submission,
+            SubmissionComparisonType::AnimeSeries,
+            SubmissionComparison::create().anime_series_id(id),
+            SubmissionEdge::create()
+                .series_id(input.series_id)
+                .series_submission_id(input.series_submission_id),
+        )
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(edge.id)
+    }
+
+    async fn save_published(
+        animeseries: Option<AnimeSeries>,
+        input: SaveAnimeSeriesInput,
+        user: &User,
+    ) -> Result<AnimeSeries, AppError> {
+        user.authorize(AnimePolicy::attach_series, ()).await?;
 
         let values = AnimeSeries::create()
             .when_some(input.anime_id, |b, v| b.anime_id(v))

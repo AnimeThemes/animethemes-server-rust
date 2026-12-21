@@ -1,13 +1,19 @@
 use async_graphql::{InputObject, OneofObject};
+use laravel::auth::Authorizable;
 use laravel::validation::__private::{Decoded, Project, ProjectContext, project_json};
 use laravel::validation::{InputValue, Validate};
 use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{Anime, Artist, Synonym};
+use crate::models::content::{
+    Anime, Artist, DraftSynonym, SubmissionComparison, SubmissionComparisonType, SubmissionEdge, Synonym,
+};
+use crate::policies::content::synonym::SynonymPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(OneofObject, Copy, Clone, Serialize, Deserialize)]
 pub enum SynonymableType {
@@ -27,6 +33,8 @@ pub struct SaveSynonymInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
+    pub submission_id: Option<u64>,
+
     pub entity: Option<SynonymableType>,
 
     pub submission_entity: Option<SynonymableType>,
@@ -41,14 +49,77 @@ pub struct SaveSynonymInput {
 pub struct SaveSynonymAction;
 
 impl SaveSynonymAction {
-    pub async fn save(
-        synonym: Option<Synonym>,
-        mut input: SaveSynonymInput,
-        _user: &User,
-    ) -> Result<Synonym, AppError> {
-        input.id = synonym.as_ref().map(|a| a.id);
+    pub async fn save(id: Option<u64>, mut input: SaveSynonymInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
         input.validate().await.map_err(AppError::from)?;
+
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(id, input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Synonym::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(id: Option<u64>, input: SaveSynonymInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
+        let submission = submission(input.submission_id, user).await?;
+
+        let current = match id {
+            Some(id) => Some(Synonym::find_or_fail(id).await?),
+            None => None,
+        };
+
+        let owner = current.as_ref().map(|synonym| {
+            if synonym.synonymable_type.is::<Anime>() {
+                SynonymableType::Anime(synonym.synonymable_id)
+            } else {
+                SynonymableType::Artist(synonym.synonymable_id)
+            }
+        });
+
+        let edge = match input.entity.or(owner) {
+            Some(SynonymableType::Anime(_id)) => SubmissionEdge::create(),
+            Some(SynonymableType::Artist(id)) => SubmissionEdge::create().artist_id(Some(id)),
+            None => SubmissionEdge::create(),
+        };
+
+        let edge = match input.submission_entity {
+            Some(SynonymableType::Anime(_id)) => edge,
+            Some(SynonymableType::Artist(id)) => edge.artist_submission_id(Some(id)),
+            None => edge,
+        };
+
+        let draft = DraftSynonym::create()
+            .text(input.text)
+            .when_defined(input.language, |b, v| b.language(v))
+            .await?;
+
+        comparison(
+            &submission,
+            SubmissionComparisonType::Synonym,
+            SubmissionComparison::create().synonym_id(id),
+            edge.synonym_submission_id(Some(draft.id)),
+        )
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(
+        synonym: Option<Synonym>,
+        input: SaveSynonymInput,
+        user: &User,
+    ) -> Result<Synonym, AppError> {
+        user.authorize(SynonymPolicy::create, ()).await?;
 
         let values = Synonym::create()
             .when_some(input.text, |b, v| b.text(v))

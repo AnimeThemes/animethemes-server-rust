@@ -1,5 +1,5 @@
 use async_graphql::Enum;
-use laravel::db::{Decode, Row, Value};
+use laravel::db::{Decode, Nullable, Row, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::enums::LocalizedEnum;
@@ -177,5 +177,11 @@ impl LocalizedEnum for ResourceSite {
             ResourceSite::AmazonPrimeVideo => "Amazon Prime Video",
             ResourceSite::Livechart => "Livechart",
         }
+    }
+}
+
+impl Nullable for ResourceSite {
+    fn null() -> Value<'static> {
+        Value::Integer(None)
     }
 }

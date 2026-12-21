@@ -9,7 +9,7 @@ use crate::graphql::types::content::resource::ExternalResource;
 use crate::graphql::types::content::resourceable::{ResourceableConnection, ResourceableEdge, ResourceableEdgeFields};
 use crate::graphql::types::content::song_staff::SongStaff;
 use crate::graphql::types::content::theme::Theme;
-use crate::models::content::Song as SongModel;
+use crate::models::content::{DraftSong, Song as SongModel};
 
 #[derive(SimpleObject)]
 pub struct SongTitle {
@@ -17,15 +17,6 @@ pub struct SongTitle {
     romaji: Option<String>,
     /// The native title of the composition
     native: Option<String>,
-}
-
-impl From<&SongModel> for SongTitle {
-    fn from(model: &SongModel) -> Self {
-        Self {
-            romaji: model.title.clone(),
-            native: model.title_native.clone(),
-        }
-    }
 }
 
 /// Represents the composition that accompanies an Theme.
@@ -104,7 +95,24 @@ impl Song {
 
 impl From<SongModel> for Song {
     fn from(model: SongModel) -> Self {
-        let title = SongTitle::from(&model);
-        Self { id: model.id, title }
+        Self {
+            id: model.id,
+            title: SongTitle {
+                romaji: model.title,
+                native: model.title_native,
+            },
+        }
+    }
+}
+
+impl From<DraftSong> for Song {
+    fn from(model: DraftSong) -> Self {
+        Self {
+            id: model.id,
+            title: SongTitle {
+                romaji: model.title,
+                native: model.title_native,
+            },
+        }
     }
 }

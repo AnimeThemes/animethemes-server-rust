@@ -17,6 +17,12 @@ pub struct EntryQuery;
 
 #[Object]
 impl EntryQuery {
+    async fn entry(&self, _ctx: &Context<'_>, id: u64) -> Result<Option<Entry>> {
+        let model = EntryModel::query().filter(EntryModel::id.eq(id)).first().await?;
+
+        Ok(model.map(Into::into))
+    }
+
     pub async fn most_popular_entries(
         &self,
         ctx: &Context<'_>,

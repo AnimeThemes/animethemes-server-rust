@@ -4,17 +4,36 @@ use laravel::model::{Changes, Model};
 use serde::Serialize;
 use serenity::all::{CreateEmbed, CreateEmbedFooter, CreateMessage};
 
+use crate::config::services::Services;
 use crate::jobs::SendDiscordNotificationJob;
 use crate::models::auth::User;
 
 const IGNORED_COLUMNS: &[&str] = &["created_at", "updated_at", "deleted_at"];
 
+const CREATED_COLOR: u32 = 3066993;
+const UPDATED_COLOR: u32 = 16776960;
+const DELETED_COLOR: u32 = 15158332;
+
 pub fn created_embed(user: Option<&User>) -> CreateEmbed {
-    with_auth_footer(CreateEmbed::new().color(3066993), user)
+    with_auth_footer(CreateEmbed::new().color(CREATED_COLOR), user)
 }
 
 pub fn updated_embed<M: Model + Serialize>(user: Option<&User>, model: &M, changes: &Changes<M>) -> CreateEmbed {
-    let mut embed = CreateEmbed::new().color(16776960);
+    with_auth_footer(
+        change_fields(CreateEmbed::new().color(UPDATED_COLOR), model, changes),
+        user,
+    )
+}
+
+pub fn deleted_embed(user: Option<&User>) -> CreateEmbed {
+    with_auth_footer(CreateEmbed::new().color(DELETED_COLOR), user)
+}
+
+pub fn has_reported_changes<M>(changes: &Changes<M>) -> bool {
+    changes.iter().any(|change| !IGNORED_COLUMNS.contains(&change.column))
+}
+
+fn change_fields<M: Model + Serialize>(mut embed: CreateEmbed, model: &M, changes: &Changes<M>) -> CreateEmbed {
     let serialized = serde_json::to_value(model).ok();
 
     for change in changes.iter() {
@@ -36,11 +55,7 @@ pub fn updated_embed<M: Model + Serialize>(user: Option<&User>, model: &M, chang
             .field("New", new, true);
     }
 
-    with_auth_footer(embed, user)
-}
-
-pub fn deleted_embed(user: Option<&User>) -> CreateEmbed {
-    with_auth_footer(CreateEmbed::new().color(15158332), user)
+    embed
 }
 
 fn with_auth_footer(embed: CreateEmbed, user: Option<&User>) -> CreateEmbed {
@@ -110,4 +125,91 @@ pub async fn dispatch_discord_notification<E: DiscordNotifiableEvent>(event: &E)
     .await?;
 
     Ok(())
+}
+
+pub struct DbUpdateNotification {
+    embed: CreateEmbed,
+}
+
+impl DbUpdateNotification {
+    pub fn created(description: String) -> Self {
+        Self {
+            embed: CreateEmbed::new().color(CREATED_COLOR).description(description),
+        }
+    }
+
+    pub fn updated<M: Model + Serialize>(description: String, model: &M, changes: &Changes<M>) -> Self {
+        Self {
+            embed: change_fields(CreateEmbed::new().color(UPDATED_COLOR), model, changes).description(description),
+        }
+    }
+
+    pub fn deleted(description: String) -> Self {
+        Self {
+            embed: CreateEmbed::new().color(DELETED_COLOR).description(description),
+        }
+    }
+
+    fn channel() -> Option<u64> {
+        laravel::config().section::<Services>().discord_db_updates_channel_id
+    }
+}
+
+impl DiscordNotifiableEvent for DbUpdateNotification {
+    fn should_send_discord_message(&self) -> bool {
+        Self::channel().is_some()
+    }
+
+    fn get_discord_channel(&self) -> u64 {
+        Self::channel().unwrap_or_default()
+    }
+
+    fn get_message(&self, user: Option<&User>) -> CreateMessage {
+        CreateMessage::new().embed(with_auth_footer(self.embed.clone(), user))
+    }
+}
+
+pub struct SubmissionNotification {
+    embed: CreateEmbed,
+}
+
+impl SubmissionNotification {
+    pub fn created(description: String) -> Self {
+        Self {
+            embed: CreateEmbed::new().color(CREATED_COLOR).description(description),
+        }
+    }
+
+    pub fn assigned(description: String) -> Self {
+        Self {
+            embed: CreateEmbed::new().color(16776960).description(description),
+        }
+    }
+
+    pub fn reviewed(description: String, status: &str) -> Self {
+        Self {
+            embed: CreateEmbed::new()
+                .color(UPDATED_COLOR)
+                .description(description)
+                .field("Status", status, true),
+        }
+    }
+
+    fn channel() -> Option<u64> {
+        laravel::config().section::<Services>().discord_submissions_channel_id
+    }
+}
+
+impl DiscordNotifiableEvent for SubmissionNotification {
+    fn should_send_discord_message(&self) -> bool {
+        Self::channel().is_some()
+    }
+
+    fn get_discord_channel(&self) -> u64 {
+        Self::channel().unwrap_or_default()
+    }
+
+    fn get_message(&self, user: Option<&User>) -> CreateMessage {
+        CreateMessage::new().embed(with_auth_footer(self.embed.clone(), user))
+    }
 }

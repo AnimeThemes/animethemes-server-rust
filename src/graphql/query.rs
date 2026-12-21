@@ -3,6 +3,7 @@ use laravel::auth::Auth;
 
 use crate::graphql::queries::admin::announcement::AnnouncementQuery;
 use crate::graphql::queries::admin::featuredtheme::FeaturedThemeQuery;
+use crate::graphql::queries::auth::user::UserQuery;
 use crate::graphql::queries::content::anime::AnimeQuery;
 use crate::graphql::queries::content::animeyear::AnimeYearQuery;
 use crate::graphql::queries::content::artist::ArtistQuery;
@@ -15,6 +16,7 @@ use crate::graphql::queries::content::video::VideoQuery;
 use crate::graphql::queries::document::page::PageQuery;
 use crate::graphql::queries::list::playlist::PlaylistQuery;
 use crate::graphql::queries::search::SearchQuery;
+use crate::graphql::queries::submissions::SubmissionQuery;
 use crate::graphql::types::auth::me::Me;
 use crate::graphql::types::auth::permissions::Permissions;
 use crate::models::auth::User;
@@ -25,6 +27,7 @@ pub struct Query(
     SearchQuery,
     AnnouncementQuery,
     FeaturedThemeQuery,
+    UserQuery,
     PageQuery,
     PlaylistQuery,
     AnimeQuery,
@@ -36,6 +39,7 @@ pub struct Query(
     SeriesQuery,
     StudioQuery,
     VideoQuery,
+    SubmissionQuery,
 );
 
 #[derive(Default)]

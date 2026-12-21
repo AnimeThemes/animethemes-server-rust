@@ -13,6 +13,12 @@ pub mod document;
 pub mod list;
 pub mod user;
 
+pub trait Nameable {
+    fn label(&self) -> &'static str;
+
+    fn get_name(&mut self) -> impl Future<Output = laravel::Result<String>> + Send;
+}
+
 pub trait HasHashId {
     fn hashids(&self) -> Vec<u64>;
 

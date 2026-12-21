@@ -1,6 +1,7 @@
 use laravel::model::{BelongsTo, join_row, model};
 use laravel::time::Timestamp;
 
+use crate::models::Nameable;
 use crate::models::content::Artist;
 
 #[model(table = "artist_member")]
@@ -37,4 +38,16 @@ pub struct ArtistMemberPivot {
     pub created_at: Timestamp,
     #[default]
     pub updated_at: Timestamp,
+}
+
+impl Nameable for ArtistMember {
+    fn label(&self) -> &'static str {
+        "Member"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        self.load_missing(ArtistMember::member).await?;
+
+        self.member.get_name().await
+    }
 }

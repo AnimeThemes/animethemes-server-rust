@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::http::handlers::streams;
+use crate::models::Nameable;
 use crate::models::content::Video;
 
 #[model(table = "audios")]
@@ -27,5 +28,15 @@ pub struct Audio {
 impl Audio {
     pub fn link(&self) -> laravel::Result<String> {
         route!(streams::audio_stream::show, basename = self.basename.as_str())
+    }
+}
+
+impl Nameable for Audio {
+    fn label(&self) -> &'static str {
+        "Audio"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        Ok(self.basename.clone())
     }
 }

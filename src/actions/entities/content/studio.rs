@@ -1,10 +1,14 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::authorize_submission;
 use crate::models::auth::User;
-use crate::models::content::Studio;
+use crate::models::content::{DraftStudio, Studio};
+use crate::policies::content::studio::StudioPolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveStudioInput")]
@@ -22,10 +26,36 @@ pub struct SaveStudioInput {
 pub struct SaveStudioAction;
 
 impl SaveStudioAction {
-    pub async fn save(studio: Option<Studio>, mut input: SaveStudioInput, _user: &User) -> Result<Studio, AppError> {
-        input.id = studio.as_ref().map(|a| a.id);
+    pub async fn save(id: Option<u64>, mut input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
         input.validate().await.map_err(AppError::from)?;
+
+        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Studio::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
+        authorize_submission(user).await?;
+
+        let draft = DraftStudio::create()
+            .name(input.name.as_deref())
+            .slug(input.slug.as_deref())
+            .await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(studio: Option<Studio>, input: SaveStudioInput, user: &User) -> Result<Studio, AppError> {
+        user.authorize(StudioPolicy::create, ()).await?;
 
         let values = Studio::create()
             .when_some(input.name, |b, v| b.name(v))

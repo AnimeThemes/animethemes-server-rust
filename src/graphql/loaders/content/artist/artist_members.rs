@@ -12,7 +12,7 @@ impl Loader<u64> for ArtistMembersLoader {
 
     async fn load(&self, keys: &[u64]) -> Result<HashMap<u64, Self::Value>, Self::Error> {
         let rows = ArtistMember::query()
-            .filter(ArtistMember::member_id.is_in(keys))
+            .filter(ArtistMember::artist_id.is_in(keys))
             .with(ArtistMember::member)
             .get()
             .await?;

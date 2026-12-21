@@ -1,12 +1,19 @@
 use async_graphql::InputObject;
+use laravel::auth::Authorizable;
 use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::enums::content::ThemeType;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::Theme;
+use crate::models::content::{
+    DraftSong, DraftTheme, DraftThemeGroup, Song, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
+    Theme, ThemeGroup,
+};
+use crate::policies::content::theme::ThemePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(InputObject, Validate)]
 #[graphql(name = "SaveThemeInput")]
@@ -14,12 +21,10 @@ pub struct SaveThemeInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub anime_id: Option<u64>,
 
-    pub submission_anime_id: Option<u64>,
+    pub submission_id: Option<u64>,
 
-    #[validate(required_without(id))]
     pub r#type: Option<ThemeType>,
 
     #[validate(min_value(1), max_value(99))]
@@ -27,22 +32,70 @@ pub struct SaveThemeInput {
 
     pub slug: Option<String>,
 
+    #[validate(exists(ThemeGroup::id))]
     pub group_id: Sometimes<Option<u64>>,
 
-    pub submission_group_id: Option<u64>,
+    #[validate(exists(DraftThemeGroup::id))]
+    pub group_submission_id: Option<u64>,
 
+    #[validate(exists(Song::id))]
     pub song_id: Sometimes<Option<u64>>,
 
-    pub submission_song_id: Option<u64>,
+    #[validate(exists(DraftSong::id))]
+    pub song_submission_id: Option<u64>,
 }
 
 pub struct SaveThemeAction;
 
 impl SaveThemeAction {
-    pub async fn save(theme: Option<Theme>, mut input: SaveThemeInput, _user: &User) -> Result<Theme, AppError> {
-        input.id = theme.as_ref().map(|a| a.id);
+    pub async fn save(id: Option<u64>, mut input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
         input.validate().await.map_err(AppError::from)?;
+
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Theme::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(input: SaveThemeInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
+        let submission = submission(input.submission_id, user).await?;
+
+        let draft = DraftTheme::create()
+            .slug(input.slug)
+            .r#type(input.r#type)
+            .when_defined(input.sequence, |b, v| b.sequence(v))
+            .await?;
+
+        comparison(
+            &submission,
+            SubmissionComparisonType::Theme,
+            SubmissionComparison::create().theme_id(input.id),
+            SubmissionEdge::create()
+                .theme_submission_id(Some(draft.id))
+                .song_submission_id(input.song_submission_id)
+                .group_submission_id(input.group_submission_id)
+                .when_defined(input.song_id, |b, v| b.song_id(v))
+                .when_defined(input.group_id, |b, v| b.group_id(v)),
+        )
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(theme: Option<Theme>, input: SaveThemeInput, user: &User) -> Result<Theme, AppError> {
+        user.authorize(ThemePolicy::create, ()).await?;
 
         let values = Theme::create()
             .when_some(input.anime_id, |b, v| b.anime_id(v))

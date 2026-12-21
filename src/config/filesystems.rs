@@ -5,6 +5,14 @@ use laravel::config::{self, Env};
 pub fn filesystems(env: &Env) -> Filesystems {
     let mut filesystems = Filesystems::from_env(env);
 
+    if let Some(disk) = s3_disk(env, "IMAGE") {
+        filesystems.add_disk("images", disk);
+    }
+
+    if let Some(disk) = s3_disk(env, "IMAGE_SUBMISSION") {
+        filesystems.add_disk("images_submission", disk);
+    }
+
     if let Some(disk) = s3_disk(env, "AUDIO_NYC") {
         filesystems.add_disk("audios_nyc", disk);
     }
@@ -21,30 +29,36 @@ pub fn filesystems(env: &Env) -> Filesystems {
         filesystems.add_disk("script", disk);
     }
 
-    if let Some(disk) = s3_disk(env, "IMAGE") {
-        filesystems.add_disk("images", disk);
-    }
-
     filesystems.add_disk("local", LocalDisk::new("storage/app"));
 
     filesystems.add_disk(
+        "images_local",
+        LocalDisk::new("storage/app/images").mount("/storage/images"),
+    );
+
+    filesystems.add_disk(
+        "images_submission_local",
+        LocalDisk::new("storage/app/images-submission").mount("/storage/images-submission"),
+    );
+
+    filesystems.add_disk(
         "audios_local",
-        LocalDisk::new("public/app/audios").mount("/storage/audios").public(),
+        LocalDisk::new("storage/app/audios").mount("/storage/audios"),
     );
 
     filesystems.add_disk(
         "videos_local",
-        LocalDisk::new("public/app/videos").mount("/storage/videos").public(),
+        LocalDisk::new("storage/app/videos").mount("/storage/videos"),
     );
 
     filesystems.add_disk(
         "dumps_local",
-        LocalDisk::new("public/app/dumps").mount("/storage/dumps").public(),
+        LocalDisk::new("storage/app/dumps").mount("/storage/dumps"),
     );
 
     filesystems.add_disk(
         "scripts_local",
-        LocalDisk::new("public/app/scripts").mount("/storage/scripts").public(),
+        LocalDisk::new("storage/app/scripts").mount("/storage/scripts"),
     );
 
     filesystems

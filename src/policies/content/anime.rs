@@ -21,12 +21,28 @@ impl AnimePolicy {
         Access::allow()
     }
 
+    pub async fn view_any_moderator_notes(user: Option<&User>) -> laravel::Result<Access> {
+        if let Some(user) = user {
+            if user
+                .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+                .await?
+            {
+                return Ok(Access::allow());
+            }
+        }
+
+        Ok(Access::deny_with_status(403))
+    }
+
     pub fn view(_user: Option<&User>, _anime: &Anime) -> Access {
         Access::allow()
     }
 
     pub async fn create(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -34,7 +50,10 @@ impl AnimePolicy {
     }
 
     pub async fn update(user: &User, _anime: &Anime) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -50,7 +69,10 @@ impl AnimePolicy {
     }
 
     pub async fn attach_series(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -58,7 +80,10 @@ impl AnimePolicy {
     }
 
     pub async fn update_series(user: &User, _anime: &Anime, _series: &Series) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -66,7 +91,10 @@ impl AnimePolicy {
     }
 
     pub async fn detach_series(user: &User, _anime: &Anime, _series: &Series) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -74,7 +102,10 @@ impl AnimePolicy {
     }
 
     pub async fn attach_studio(user: &User) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -82,7 +113,10 @@ impl AnimePolicy {
     }
 
     pub async fn update_studio(user: &User, _anime: &Anime, _studio: &Studio) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 
@@ -90,7 +124,10 @@ impl AnimePolicy {
     }
 
     pub async fn detach_studio(user: &User, _anime: &Anime, _studio: &Studio) -> laravel::Result<Access> {
-        if user.has_any_role([Roles::Admin]).await? {
+        if user
+            .has_any_role([Roles::Admin, Roles::Encoder, Roles::ContentModerator])
+            .await?
+        {
             return Ok(Access::allow());
         }
 

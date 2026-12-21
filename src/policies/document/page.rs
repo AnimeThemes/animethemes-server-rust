@@ -1,9 +1,8 @@
 use laravel::auth::{Access, policy};
 use spatie_permission::HasRoles;
 
-use crate::enums::document::PageRoleType;
 use crate::models::auth::{Roles, User};
-use crate::models::document::{Page, PageRole};
+use crate::models::document::Page;
 use crate::policies::has_any_role;
 
 pub struct PagePolicy;
@@ -22,24 +21,8 @@ impl PagePolicy {
         Access::allow()
     }
 
-    pub async fn view(user: Option<&User>, _page: &Page, page_roles: &[PageRole]) -> laravel::Result<Access> {
-        if !page_roles.iter().any(|pivot| pivot.r#type == PageRoleType::Viewer) {
-            return Ok(Access::allow());
-        }
-
-        if page_roles.iter().any(|pivot| !pivot.role.is_loaded()) {
-            return Ok(Access::deny_as_not_found());
-        }
-
-        if let Some(user) = user
-            && user
-                .has_any_role(page_roles.iter().map(|page_role| page_role.role.name.as_str()))
-                .await?
-        {
-            return Ok(Access::allow());
-        }
-
-        Ok(Access::deny_as_not_found())
+    pub async fn view(user: Option<&User>, _page: &Page) -> laravel::Result<Access> {
+        Ok(Access::allow())
     }
 
     pub async fn create(user: &User) -> laravel::Result<Access> {
@@ -50,7 +33,7 @@ impl PagePolicy {
         Ok(Access::deny_with_status(403))
     }
 
-    pub async fn update(user: &User, _page: &Page, _page_roles: &[PageRole]) -> laravel::Result<Access> {
+    pub async fn update(user: &User, _page: &Page) -> laravel::Result<Access> {
         if user.has_any_role([Roles::Admin]).await? {
             return Ok(Access::allow());
         }
@@ -58,7 +41,7 @@ impl PagePolicy {
         Ok(Access::deny_as_not_found())
     }
 
-    pub async fn delete(user: &User, _page: &Page, _page_roles: &[PageRole]) -> laravel::Result<Access> {
+    pub async fn delete(user: &User, _page: &Page) -> laravel::Result<Access> {
         if user.has_any_role([Roles::Admin]).await? {
             return Ok(Access::allow());
         }

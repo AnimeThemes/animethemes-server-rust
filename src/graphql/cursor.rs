@@ -1,4 +1,6 @@
-use async_graphql::connection::{Connection, Edge, EmptyFields, OpaqueCursor, query};
+use async_graphql::connection::{
+    Connection, DefaultConnectionName, Edge, EdgeNameType, EmptyFields, OpaqueCursor, query,
+};
 use async_graphql::{Context, Error, OutputType, Result};
 use laravel::db::{self, AssertSqlSafe, Builder, Condition, Direction, Driver, Expr, Value};
 use laravel::model::Model;
@@ -199,15 +201,16 @@ fn build_condition<M: Model>(
     Ok(condition)
 }
 
-pub async fn cursor_paginate<M, Node>(
+pub async fn cursor_paginate<M, Node, EdgeName>(
     builder: Builder<M>,
     _ctx: &Context<'_>,
     mut sorts: Vec<CursorSort>,
     pagination: Option<PaginationInput>,
-) -> Result<Connection<OpaqueCursor<PaginationCursor>, Node, EmptyFields, EmptyFields>>
+) -> Result<Connection<OpaqueCursor<PaginationCursor>, Node, EmptyFields, EmptyFields, DefaultConnectionName, EdgeName>>
 where
     M: Model,
     Node: OutputType + From<M>,
+    EdgeName: EdgeNameType,
 {
     let pagination = pagination.unwrap_or_default();
 

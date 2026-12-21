@@ -1,14 +1,21 @@
 use async_graphql::{InputObject, OneofObject};
+use laravel::auth::Authorizable;
 use laravel::validation::__private::{Decoded, Project, ProjectContext, project_json};
 use laravel::validation::{InputValue, Validate};
 use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
+use crate::actions::entities::content::submissions::{comparison, submission};
 use crate::enums::content::ResourceSite;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{Anime, Artist, Entry, Resource, Song, Studio};
+use crate::models::content::{
+    Anime, Artist, DraftResource, Entry, Resource, Song, Studio, SubmissionComparison, SubmissionComparisonType,
+    SubmissionEdge,
+};
+use crate::policies::content::resource::ResourcePolicy;
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(OneofObject, Copy, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,16 +39,16 @@ pub struct SaveResourceInput {
     #[graphql(skip)]
     pub id: Option<u64>,
 
+    pub submission_id: Option<u64>,
+
     pub entity: Option<ResourceableType>,
 
     pub submission_entity: Option<ResourceableType>,
 
     pub external_id: Sometimes<Option<i32>>,
 
-    #[validate(required_without(id))]
     pub link: Option<String>,
 
-    #[validate(required_without(id))]
     pub site: Option<ResourceSite>,
 
     #[validate(min_length(1), max_length(50))]
@@ -51,14 +58,102 @@ pub struct SaveResourceInput {
 pub struct SaveResourceAction;
 
 impl SaveResourceAction {
-    pub async fn save(
-        resource: Option<Resource>,
-        mut input: SaveResourceInput,
-        _user: &User,
-    ) -> Result<Resource, AppError> {
-        input.id = resource.as_ref().map(|a| a.id);
+    pub async fn save(id: Option<u64>, mut input: SaveResourceInput, user: &User) -> Result<u64, AppError> {
+        input.id = id;
 
         input.validate().await.map_err(AppError::from)?;
+
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(id, input, user).await;
+        }
+
+        let model = match id {
+            Some(id) => Some(Resource::find_or_fail(id).await?),
+            None => None,
+        };
+
+        Ok(Self::save_published(model, input, user).await?.id)
+    }
+
+    async fn save_submission(id: Option<u64>, input: SaveResourceInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
+
+        let submission = submission(input.submission_id, user).await?;
+
+        let current = match id {
+            Some(id) => Some(Resource::find_or_fail(id).await?),
+            None => None,
+        };
+
+        let owner = current.as_ref().map(|resource| {
+            let kind = resource.resourceable_type;
+            let id = resource.resourceable_id;
+            if kind.is::<Anime>() {
+                ResourceableType::Anime(id)
+            } else if kind.is::<Artist>() {
+                ResourceableType::Artist(id)
+            } else if kind.is::<Entry>() {
+                ResourceableType::Entry(id)
+            } else if kind.is::<Song>() {
+                ResourceableType::Song(id)
+            } else {
+                ResourceableType::Studio(id)
+            }
+        });
+
+        let entity = input.entity.or(owner);
+
+        let entry_id = match entity {
+            Some(ResourceableType::Entry(id)) => Some(id),
+            _ => None,
+        };
+
+        let mut edge = SubmissionEdge::create();
+
+        edge = match entity {
+            Some(ResourceableType::Anime(_id)) => edge,
+            Some(ResourceableType::Artist(id)) => edge.artist_id(Some(id)),
+            Some(ResourceableType::Entry(_id)) => edge,
+            Some(ResourceableType::Song(id)) => edge.song_id(Some(id)),
+            Some(ResourceableType::Studio(id)) => edge.studio_id(Some(id)),
+            None => edge,
+        };
+
+        edge = match input.submission_entity {
+            Some(ResourceableType::Anime(_id)) => edge,
+            Some(ResourceableType::Artist(id)) => edge.artist_submission_id(Some(id)),
+            Some(ResourceableType::Entry(id)) => edge.entry_submission_id(Some(id)),
+            Some(ResourceableType::Song(id)) => edge.song_submission_id(Some(id)),
+            Some(ResourceableType::Studio(id)) => edge.studio_submission_id(Some(id)),
+            None => edge,
+        };
+
+        let draft = DraftResource::create()
+            .link(input.link)
+            .site(input.site)
+            .when_defined(input.external_id, |b, v| b.external_id(v))
+            .when_defined(input.r#as, |b, v| b.r#as(v))
+            .await?;
+
+        comparison(
+            &submission,
+            SubmissionComparisonType::Resource,
+            SubmissionComparison::create().resource_id(id).entry_id(entry_id),
+            edge.resource_submission_id(Some(draft.id)),
+        )
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(draft.id)
+    }
+
+    async fn save_published(
+        resource: Option<Resource>,
+        input: SaveResourceInput,
+        user: &User,
+    ) -> Result<Resource, AppError> {
+        user.authorize(ResourcePolicy::create, ()).await?;
 
         let values = Resource::create()
             .when_some(input.link, |b, v| b.link(v))

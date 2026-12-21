@@ -3,6 +3,7 @@ use laravel::model::{BelongsTo, Column, model};
 use laravel::time::Timestamp;
 use laravel_sortable::Sortable;
 
+use crate::models::Nameable;
 use crate::models::content::{Artist, Song};
 
 #[model(table = "song_staff", hooks)]
@@ -46,3 +47,40 @@ impl Sortable for SongStaff {
 }
 
 laravel_sortable::sortable_hooks!(SongStaff);
+
+impl Nameable for SongStaff {
+    fn label(&self) -> &'static str {
+        if self.member_id.is_some() { "Member" } else { "Artist" }
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        self.load_missing((SongStaff::artist, SongStaff::member)).await?;
+
+        let artist = credited(
+            self.artist.get_name().await?,
+            self.alias.as_deref(),
+            self.r#as.as_deref(),
+        );
+
+        let Some(member) = self.member.as_mut() else {
+            return Ok(artist);
+        };
+
+        let member = credited(
+            member.get_name().await?,
+            self.member_alias.as_deref(),
+            self.member_as.as_deref(),
+        );
+
+        Ok(format!("{member}**' of '**{artist}"))
+    }
+}
+
+fn credited(name: String, alias: Option<&str>, r#as: Option<&str>) -> String {
+    let name = alias.map_or(name, str::to_owned);
+
+    match r#as.filter(|value| !value.is_empty()) {
+        Some(character) => format!("{character} (CV: {name})"),
+        None => name,
+    }
+}

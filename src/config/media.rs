@@ -20,12 +20,27 @@ pub struct MediaConfig {
     #[env("VIDEO_NGINX_REDIRECT", required)]
     pub video_nginx_redirect: String,
 
-    #[env("IMAGE_URL", required)]
-    pub image_url: String,
-
     #[env("SCRIPT_PATH")]
     pub script_path: Option<String>,
 
     #[env("SCRIPT_URL")]
     pub script_url: Option<String>,
+
+    #[env("DUMP_DISK", default = "dumps_local")]
+    pub dump_disk: String,
+
+    #[env("IMAGE_DISK", default = "images_local")]
+    pub image_disk: String,
+
+    #[env("IMAGE_SUBMISSION_DISK", default = "images_submission_local")]
+    pub image_submission_disk: String,
+
+    #[env("VIDEO_DISKS", separator = ",", default = vec!["videos_local".to_owned()])]
+    pub video_disks: Vec<String>,
+
+    #[env("AUDIO_DISKS", separator = ",", default = vec!["audios_local".to_owned()])]
+    pub audio_disks: Vec<String>,
+
+    #[env("SCRIPT_DISK", default = "scripts_local")]
+    pub script_disk: String,
 }

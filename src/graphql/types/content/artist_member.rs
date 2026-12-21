@@ -11,6 +11,7 @@ use crate::models::content::ArtistMember as ArtistMemberModel;
 #[derive(SimpleObject)]
 #[graphql(complex)]
 pub struct ArtistMemberEdgeFields {
+    pub id: u64,
     /// Used to distinguish member by alias
     pub alias: Option<String>,
     /// Used to distinguish member by character
@@ -47,6 +48,10 @@ pub struct ArtistMember {
     pub artist_id: u64,
     #[graphql(skip)]
     pub member_id: u64,
+    pub alias: Option<String>,
+    pub r#as: Option<String>,
+    pub notes: Option<String>,
+    pub relevance: i32,
 }
 
 #[ComplexObject]
@@ -74,6 +79,10 @@ impl From<ArtistMemberModel> for ArtistMember {
             id: model.id,
             artist_id: model.artist_id,
             member_id: model.member_id,
+            alias: model.alias.clone(),
+            r#as: model.r#as.clone(),
+            notes: model.notes.clone(),
+            relevance: model.relevance,
         }
     }
 }

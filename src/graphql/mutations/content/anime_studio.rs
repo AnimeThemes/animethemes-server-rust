@@ -3,7 +3,7 @@ use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::anime_studio::{SaveAnimeStudioAction, SaveAnimeStudioInput};
-use crate::graphql::types::content::anime_studios::AnimeStudio;
+use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::AnimeStudio as AnimeStudioModel;
 use crate::policies::content::anime::AnimePolicy;
@@ -18,7 +18,7 @@ impl AnimeStudioMutation {
         ctx: &Context<'_>,
         id: Option<u64>,
         input: SaveAnimeStudioInput,
-    ) -> Result<AnimeStudio> {
+    ) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
             .user()
@@ -26,34 +26,9 @@ impl AnimeStudioMutation {
             .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let model = if let Some(id) = id {
-            Some(
-                AnimeStudioModel::query()
-                    .with((AnimeStudioModel::anime, AnimeStudioModel::studio))
-                    .find(id)
-                    .await?
-                    .ok_or(AppError::NotFound)
-                    .extend()?,
-            )
-        } else {
-            None
-        };
+        let id = SaveAnimeStudioAction::save(id, input, &user).await.extend()?;
 
-        if let Some(animestudio) = &model {
-            user.authorize(AnimePolicy::update_studio, (&animestudio.anime, &animestudio.studio))
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        } else {
-            user.authorize(AnimePolicy::attach_studio, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        }
-
-        let animestudio = SaveAnimeStudioAction::save(model, input, &user).await.extend()?;
-
-        Ok(animestudio.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_anime_studio(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {

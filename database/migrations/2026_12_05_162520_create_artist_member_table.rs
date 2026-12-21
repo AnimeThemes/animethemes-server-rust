@@ -15,6 +15,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.big_integer("member_id").unsigned();
             table.foreign("member_id").references("artists", "artist_id").cascade_on_delete();
 
+            table.string("alias").nullable();
+            table.string("as").nullable();
             table.integer("relevance").default(1);
             table.string("notes").nullable();
 

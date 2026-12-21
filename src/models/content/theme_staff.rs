@@ -1,6 +1,7 @@
 use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 
+use crate::models::Nameable;
 use crate::models::content::{Artist, Theme};
 
 #[model(table = "theme_staff")]
@@ -22,4 +23,19 @@ pub struct ThemeStaff {
 
     #[belongs_to(foreign_key = "theme_id")]
     pub theme: BelongsTo<Theme>,
+}
+
+impl Nameable for ThemeStaff {
+    fn label(&self) -> &'static str {
+        "Artist"
+    }
+
+    async fn get_name(&mut self) -> laravel::Result<String> {
+        self.load_missing(ThemeStaff::artist).await?;
+
+        match self.alias.clone() {
+            Some(alias) => Ok(alias),
+            None => self.artist.get_name().await,
+        }
+    }
 }

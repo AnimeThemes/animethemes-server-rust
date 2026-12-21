@@ -18,7 +18,7 @@ use crate::graphql::types::content::resourceable::{ResourceableConnection, Resou
 use crate::graphql::types::content::song_staff::SongStaff;
 use crate::graphql::types::content::synonym::Synonym;
 use crate::graphql::types::content::theme_staff::ThemeStaff;
-use crate::models::content::Artist as ArtistModel;
+use crate::models::content::{Artist as ArtistModel, DraftArtist as DraftArtistModel};
 
 #[derive(SimpleObject)]
 pub struct ArtistName {
@@ -26,15 +26,6 @@ pub struct ArtistName {
     main: String,
     /// The native name of the artist
     native: Option<String>,
-}
-
-impl From<&ArtistModel> for ArtistName {
-    fn from(model: &ArtistModel) -> Self {
-        Self {
-            main: model.name.clone(),
-            native: model.name_native.clone(),
-        }
-    }
 }
 
 /// Represents a musical performer of anime sequences.
@@ -84,6 +75,7 @@ impl Artist {
                 member.id,
                 member.into(),
                 ArtistMemberEdgeFields {
+                    id: pivot.id,
                     alias: pivot.alias,
                     r#as: pivot.r#as,
                     notes: pivot.notes,
@@ -113,6 +105,7 @@ impl Artist {
                 group.id,
                 group.into(),
                 ArtistMemberEdgeFields {
+                    id: pivot.id,
                     alias: pivot.alias,
                     r#as: pivot.r#as,
                     notes: pivot.notes,
@@ -230,11 +223,41 @@ impl Artist {
 
 impl From<ArtistModel> for Artist {
     fn from(model: ArtistModel) -> Self {
-        let name = ArtistName::from(&model);
         Self {
             id: model.id,
             slug: model.slug,
-            name,
+            name: ArtistName {
+                main: model.name,
+                native: model.name_native,
+            },
+            information: model.information,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct DraftArtistName {
+    main: Option<String>,
+    native: Option<String>,
+}
+
+#[derive(SimpleObject)]
+pub struct DraftArtist {
+    pub id: u64,
+    pub name: DraftArtistName,
+    pub slug: Option<String>,
+    pub information: Option<String>,
+}
+
+impl From<DraftArtistModel> for DraftArtist {
+    fn from(model: DraftArtistModel) -> Self {
+        Self {
+            id: model.id,
+            slug: model.slug,
+            name: DraftArtistName {
+                main: model.name,
+                native: model.name_native,
+            },
             information: model.information,
         }
     }

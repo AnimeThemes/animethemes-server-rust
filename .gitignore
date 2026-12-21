@@ -5,3 +5,6 @@
 .env
 /.cargo/config.local.toml
 *.sql
+
+# Uploaded files
+/storage/app

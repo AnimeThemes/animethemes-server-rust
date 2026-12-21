@@ -3,7 +3,7 @@ use laravel::auth::{Auth, Authorizable};
 
 use crate::AppError;
 use crate::actions::entities::content::artist::{SaveArtistAction, SaveArtistInput};
-use crate::graphql::types::content::artist::Artist;
+use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Artist as ArtistModel;
 use crate::policies::content::artist::ArtistPolicy;
@@ -13,7 +13,7 @@ pub struct ArtistMutation;
 
 #[Object]
 impl ArtistMutation {
-    async fn save_artist(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveArtistInput) -> Result<Artist> {
+    async fn save_artist(&self, ctx: &Context<'_>, id: Option<u64>, input: SaveArtistInput) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
             .user()
@@ -21,33 +21,9 @@ impl ArtistMutation {
             .ok_or(AppError::Unauthenticated)
             .extend()?;
 
-        let model = if let Some(id) = id {
-            Some(
-                ArtistModel::query()
-                    .find(id)
-                    .await?
-                    .ok_or(AppError::NotFound)
-                    .extend()?,
-            )
-        } else {
-            None
-        };
+        let id = SaveArtistAction::save(id, input, &user).await.extend()?;
 
-        if let Some(artist) = &model {
-            user.authorize(ArtistPolicy::update, &artist)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        } else {
-            user.authorize(ArtistPolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
-        }
-
-        let artist = SaveArtistAction::save(model, input, &user).await.extend()?;
-
-        Ok(artist.into())
+        Ok(SavedContent { id })
     }
 
     async fn delete_artist(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
