@@ -1,4 +1,5 @@
 use async_graphql::{ComplexObject, Context, Object, Result, SimpleObject};
+use laravel::auth::{Auth, Authorizable};
 use laravel::time::Timestamp;
 
 use crate::enums::{SubmissionStatus, SubmissionType};
@@ -39,10 +40,12 @@ use crate::graphql::types::content::theme::{DraftTheme, Theme};
 use crate::graphql::types::content::theme_staff::ThemeStaff;
 use crate::graphql::types::content::themegroup::{DraftThemeGroup, ThemeGroup};
 use crate::graphql::utils::{format_datetime, format_option_datetime};
+use crate::models::auth::User as UserModel;
 use crate::models::content::{
     Submission as SubmissionModel, SubmissionComparison as SubmissionComparisonModel, SubmissionComparisonType,
     SubmissionEdge as SubmissionEdgeModel,
 };
+use crate::policies::user::submission::SubmissionPolicy;
 
 #[derive(SimpleObject)]
 #[graphql(complex)]
@@ -114,6 +117,14 @@ impl Submission {
         let Some(moderator_id) = self.moderator_id else {
             return Ok(None);
         };
+
+        let Some(user) = ctx.data::<Auth<UserModel>>()?.user().await? else {
+            return Ok(None);
+        };
+
+        if !user.can(SubmissionPolicy::view_any, ()).await? {
+            return Ok(None);
+        }
 
         let loader = ctx.data_unchecked::<SharedDataLoader<UserLoader>>();
 
