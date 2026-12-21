@@ -21,7 +21,7 @@ pub struct UserFavoritesLoaderQuery {
 
 impl UserFavoritesLoaderQuery {
     fn condition(&self) -> Condition {
-        let mut condition = db::all(Vec::<Condition>::new());
+        let mut condition = db::all(vec![Favorite::favoriteable.of::<Entry>().exists()]);
 
         if let Some(filter) = &self.filter {
             if let Some(entry_id) = filter.entry_id {

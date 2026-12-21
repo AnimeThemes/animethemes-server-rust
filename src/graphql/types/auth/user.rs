@@ -2,6 +2,7 @@ use async_graphql::connection::{Connection, DefaultConnectionName, EmptyFields, 
 use async_graphql::{ComplexObject, Context, Object, Result, ResultExt, SimpleObject};
 use laravel::auth::{Auth, Authorizable};
 use laravel::db::Direction;
+use laravel::model::MorphRelation;
 
 use crate::enums::SubmissionType;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
@@ -15,7 +16,7 @@ use crate::graphql::types::content::submissions::Submission;
 use crate::graphql::types::list::playlist::Playlist;
 use crate::graphql::types::user::favorite::Favorite;
 use crate::models::auth::User as UserModel;
-use crate::models::content::Submission as SubmissionModel;
+use crate::models::content::{Entry as EntryModel, Submission as SubmissionModel};
 use crate::models::list::Playlist as PlaylistModel;
 use crate::models::user::Favorite as FavoriteModel;
 use crate::policies::user::favorite::FavoritePolicy;
@@ -141,7 +142,9 @@ impl User {
             pagination.validate(ctx).await.extend()?;
         }
 
-        let query = FavoriteModel::query().filter(FavoriteModel::user_id.eq(self.id));
+        let query = FavoriteModel::query()
+            .filter(FavoriteModel::user_id.eq(self.id))
+            .filter(FavoriteModel::favoriteable.of::<EntryModel>().exists());
 
         let mut cursor_sorts = sort
             .as_deref()
@@ -174,6 +177,7 @@ impl User {
 
         Ok(FavoriteModel::query()
             .filter(FavoriteModel::user_id.eq(self.id))
+            .filter(FavoriteModel::favoriteable.of::<EntryModel>().exists())
             .count()
             .await?)
     }

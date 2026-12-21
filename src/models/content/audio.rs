@@ -2,6 +2,7 @@ use laravel::model::{HasMany, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
+use crate::config::media::MediaConfig;
 use crate::http::handlers::streams;
 use crate::models::Nameable;
 use crate::models::content::Video;
@@ -27,7 +28,12 @@ pub struct Audio {
 
 impl Audio {
     pub fn link(&self) -> laravel::Result<String> {
-        route!(streams::audio_stream::show, basename = self.basename.as_str())
+        let domain = laravel::config().section::<MediaConfig>().audio_domain.clone();
+
+        streams::public_link(
+            route!(streams::audio_stream::show, basename = self.basename.as_str())?,
+            domain.as_deref(),
+        )
     }
 }
 
