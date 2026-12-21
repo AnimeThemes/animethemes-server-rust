@@ -2,6 +2,7 @@ use laravel::model::{BelongsTo, BelongsToMany, HasOne, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
+use crate::config::media::MediaConfig;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::{VideoOverlap, VideoSource};
 use crate::http::handlers::streams;
@@ -49,7 +50,12 @@ pub struct Video {
 
 impl Video {
     pub fn link(&self) -> laravel::Result<String> {
-        route!(streams::video_stream::show, basename = self.basename.as_str())
+        let domain = laravel::config().section::<MediaConfig>().video_domain.clone();
+
+        streams::public_link(
+            route!(streams::video_stream::show, basename = self.basename.as_str())?,
+            domain.as_deref(),
+        )
     }
 
     pub fn tags(&self) -> String {

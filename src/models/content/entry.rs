@@ -1,3 +1,4 @@
+use futures_util::TryStreamExt;
 use laravel::model::{BelongsTo, BelongsToMany, Hooks, MorphMany, MorphRelation, Relation, model};
 use laravel::time::Timestamp;
 
@@ -6,6 +7,7 @@ use crate::enums::content::ThemeType;
 use crate::models::Nameable;
 use crate::models::content::entry_videos::EntryVideoPivot;
 use crate::models::content::{Resource, Theme, Video};
+use crate::models::user::Favorite;
 use crate::search::documents::EntryDocument;
 
 #[model(table = "entries", hooks, searchable(document = EntryDocument))]
@@ -86,6 +88,14 @@ impl Hooks for Entry {
     async fn deleting(&self) -> laravel::Result<()> {
         for model in Resource::query().filter(Resource::resourceable.is(self)).get().await? {
             model.delete().await?;
+        }
+
+        let mut favorites = Favorite::query()
+            .filter(Favorite::favoriteable.is(self))
+            .lazy_by_id(100);
+        
+        while let Some(favorite) = favorites.try_next().await? {
+            favorite.delete().await?;
         }
 
         Ok(())
