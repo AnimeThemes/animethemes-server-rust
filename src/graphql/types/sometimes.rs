@@ -37,6 +37,11 @@ impl<T: InputType> InputType for Sometimes<Option<T>> {
     }
 
     fn parse(value: Option<Value>) -> InputValueResult<Self> {
+        let value = value.map(|value| match value {
+            Value::String(text) if text.trim().is_empty() => Value::Null,
+            value => value,
+        });
+
         let value = MaybeUndefined::<T>::parse(value).map_err(InputValueError::propagate)?;
 
         Ok(Self(match value {
