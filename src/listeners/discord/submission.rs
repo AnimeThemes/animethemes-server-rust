@@ -1,7 +1,7 @@
 use laravel::event::{Event, listener};
 use laravel::model::{Created, Updated};
 
-use crate::enums::{LocalizedEnum, SubmissionStatus, SubmissionType};
+use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::events::discord::{SubmissionNotification, dispatch_discord_notification};
 use crate::models::content::Submission;
 
@@ -67,14 +67,20 @@ pub async fn submission_updated(event: Event<Updated<Submission>>) -> laravel::R
         }
     }
 
-    if changed(Submission::status.name()) && event.model.status != SubmissionStatus::Pending {
-        let description = format!("Submission **#{}** has been reviewed.", event.model.id);
+    if changed(Submission::status.name()) {
+        let action = match event.model.status {
+            SubmissionStatus::Pending => None,
+            SubmissionStatus::Rejected => Some("rejected"),
+            SubmissionStatus::PartiallyAccepted => Some("partially accepted"),
+            SubmissionStatus::Accepted => Some("accepted"),
+            SubmissionStatus::Locked => Some("locked"),
+        };
 
-        dispatch_discord_notification(&SubmissionNotification::reviewed(
-            description,
-            event.model.status.localize(),
-        ))
-        .await?;
+        if let Some(action) = action {
+            let description = format!("Submission **#{}** has been {action}.", event.model.id);
+
+            dispatch_discord_notification(&SubmissionNotification::reviewed(description)).await?;
+        }
     }
 
     Ok(())

@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::authorize_submission;
+use crate::actions::entities::content::submissions::submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftSeries, Series};
 use crate::policies::content::series::SeriesPolicy;
@@ -16,6 +16,10 @@ use crate::policies::user::submission::SubmissionPolicy;
 pub struct SaveSeriesInput {
     #[graphql(skip)]
     pub id: Option<u64>,
+
+    pub submission_id: Option<u64>,
+
+    pub draft_id: Option<u64>,
 
     pub title: Option<SeriesTitleInput>,
 
@@ -38,7 +42,7 @@ impl SaveSeriesAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;
         }
 
@@ -51,14 +55,32 @@ impl SaveSeriesAction {
     }
 
     async fn save_submission(input: SaveSeriesInput, user: &User) -> Result<u64, AppError> {
-        authorize_submission(user).await?;
+        let tx = laravel::db::begin().await?;
+
+        let submission = submission(input.submission_id, user).await?;
 
         let title = input.title.as_ref();
 
-        let draft = DraftSeries::create()
-            .title(title.and_then(|value| value.romaji.as_deref()))
-            .slug(input.slug.as_deref())
-            .await?;
+        let values = DraftSeries::create()
+            .submission_id(submission.id)
+            .when_some(title.and_then(|value| value.romaji.clone()), |b, v| b.title(Some(v)))
+            .when_some(input.slug, |b, v| b.slug(Some(v)));
+
+        let draft = match input.draft_id {
+            Some(draft_id) => {
+                DraftSeries::query()
+                    .filter(DraftSeries::id.eq(draft_id))
+                    .filter(DraftSeries::submission_id.eq(submission.id))
+                    .first()
+                    .await?
+                    .ok_or(AppError::NotFound)?;
+
+                DraftSeries::update_or_create(DraftSeries::id.eq(draft_id), values).await?
+            }
+            None => values.await?,
+        };
+
+        tx.commit().await?;
 
         Ok(draft.id)
     }

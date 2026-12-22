@@ -2,7 +2,7 @@ use laravel::model::{HasMany, model};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
-use crate::models::content::Theme;
+use crate::models::content::{SubmissionEdge, Theme};
 use crate::search::documents::ThemeGroupDocument;
 
 #[model(table = "groups", searchable(document = ThemeGroupDocument))]
@@ -25,10 +25,14 @@ pub struct ThemeGroup {
 pub struct DraftThemeGroup {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub name: Option<String>,
     pub slug: Option<String>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "group_submission_id")]
+    pub edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for ThemeGroup {

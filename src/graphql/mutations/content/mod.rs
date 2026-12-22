@@ -12,6 +12,7 @@ pub mod series;
 pub mod song;
 pub mod songstaff;
 pub mod studio;
+pub mod submission;
 pub mod synonym;
 pub mod theme;
 pub mod themegroup;

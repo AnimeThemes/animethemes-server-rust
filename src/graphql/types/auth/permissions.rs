@@ -63,17 +63,16 @@ impl Permissions {
             });
         }
 
-        if !user.can(SubmissionPolicy::create, ()).await? {
-            return Ok(PermissionsResult {
+        match user.authorize(SubmissionPolicy::create, ()).await {
+            Ok(_) => Ok(PermissionsResult {
+                allow: true,
+                reason: None,
+            }),
+            Err(err) => Ok(PermissionsResult {
                 allow: false,
-                reason: Some("You must be verified to make a submission.".to_string()),
-            });
+                reason: Some(err.to_string()),
+            }),
         }
-
-        Ok(PermissionsResult {
-            allow: true,
-            reason: None,
-        })
     }
 
     async fn can_delete_content(&self, ctx: &Context<'_>) -> Result<bool> {

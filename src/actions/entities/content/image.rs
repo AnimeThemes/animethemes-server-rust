@@ -258,6 +258,7 @@ impl UploadImageAction {
 
         let result = async {
             let draft = DraftImage::create()
+                .submission_id(submission.id)
                 .facet(Some(ImageFacet::LargeCover))
                 .path(Some(path.clone()))
                 .mimetype(Some(image.mimetype.to_owned()))
@@ -265,6 +266,7 @@ impl UploadImageAction {
 
             comparison(
                 &submission,
+                None,
                 SubmissionComparisonType::Image,
                 SubmissionComparison::create(),
                 edge.image_submission_id(Some(draft.id)),
@@ -308,7 +310,7 @@ impl UploadImageAction {
             .first_or_fail()
             .await?;
 
-        user.authorize(SubmissionPolicy::update, &submission).await?;
+        user.authorize(SubmissionPolicy::review, &submission).await?;
 
         if comparison.image_id.is_some() {
             return Err(AppError::ForbiddenWithMessage(

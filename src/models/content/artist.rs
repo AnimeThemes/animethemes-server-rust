@@ -3,7 +3,7 @@ use laravel::time::Timestamp;
 
 use crate::models::Nameable;
 use crate::models::content::artist_members::ArtistMemberPivot;
-use crate::models::content::{Image, Resource, SongStaff, Synonym};
+use crate::models::content::{Image, Resource, SongStaff, SubmissionEdge, Synonym};
 use crate::search::documents::ArtistDocument;
 
 #[model(table = "artists", morph = "artist", hooks, searchable(document = ArtistDocument))]
@@ -46,12 +46,19 @@ pub struct Artist {
 pub struct DraftArtist {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub slug: Option<String>,
     pub name: Option<String>,
     pub name_native: Option<String>,
     pub information: Option<String>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "artist_submission_id")]
+    pub artist_edges: HasMany<SubmissionEdge>,
+
+    #[has_many(foreign_key = "member_submission_id")]
+    pub member_edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for Artist {

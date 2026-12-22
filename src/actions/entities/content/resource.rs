@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::actions::entities::content::submissions::{change, comparison, submission};
 use crate::enums::content::ResourceSite;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
@@ -40,6 +40,8 @@ pub struct SaveResourceInput {
     pub id: Option<u64>,
 
     pub submission_id: Option<u64>,
+
+    pub comparison_id: Option<u64>,
 
     pub entity: Option<ResourceableType>,
 
@@ -79,6 +81,8 @@ impl SaveResourceAction {
         let tx = laravel::db::begin().await?;
 
         let submission = submission(input.submission_id, user).await?;
+
+        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::Resource).await?;
 
         let current = match id {
             Some(id) => Some(Resource::find_or_fail(id).await?),
@@ -128,15 +132,21 @@ impl SaveResourceAction {
             None => edge,
         };
 
-        let draft = DraftResource::create()
+        let values = DraftResource::create()
+            .submission_id(submission.id)
             .link(input.link)
             .site(input.site)
             .when_defined(input.external_id, |b, v| b.external_id(v))
-            .when_defined(input.r#as, |b, v| b.r#as(v))
-            .await?;
+            .when_defined(input.r#as, |b, v| b.r#as(v));
+
+        let draft = match existing.as_ref().and_then(|edge| edge.resource_submission_id) {
+            Some(id) => DraftResource::update_or_create(DraftResource::id.eq(id), values).await?,
+            None => values.await?,
+        };
 
         comparison(
             &submission,
+            existing,
             SubmissionComparisonType::Resource,
             SubmissionComparison::create().resource_id(id).entry_id(entry_id),
             edge.resource_submission_id(Some(draft.id)),

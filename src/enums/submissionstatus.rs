@@ -12,9 +12,16 @@ pub enum SubmissionStatus {
     Rejected = 1,
     PartiallyAccepted = 2,
     Accepted = 3,
+    Locked = 4,
 }
 
-impl_enum_project!(SubmissionStatus, Pending, Rejected, PartiallyAccepted, Accepted,);
+impl SubmissionStatus {
+    pub fn is_finished(self) -> bool {
+        matches!(self, Self::Rejected | Self::PartiallyAccepted | Self::Accepted)
+    }
+}
+
+impl_enum_project!(SubmissionStatus, Pending, Rejected, PartiallyAccepted, Accepted, Locked,);
 
 impl Decode for SubmissionStatus {
     fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
@@ -23,6 +30,7 @@ impl Decode for SubmissionStatus {
             1 => Ok(Self::Rejected),
             2 => Ok(Self::PartiallyAccepted),
             3 => Ok(Self::Accepted),
+            4 => Ok(Self::Locked),
             value => Err(laravel::Error::msg(format!("Invalid SubmissionStatus: {value}"))),
         }
     }
@@ -37,6 +45,7 @@ impl TryFrom<i32> for SubmissionStatus {
             1 => Ok(Self::Rejected),
             2 => Ok(Self::PartiallyAccepted),
             3 => Ok(Self::Accepted),
+            4 => Ok(Self::Locked),
             _ => Err(value),
         }
     }
@@ -61,6 +70,7 @@ impl LocalizedEnum for SubmissionStatus {
             SubmissionStatus::Rejected => "Rejected",
             SubmissionStatus::PartiallyAccepted => "Partially Accepted",
             SubmissionStatus::Accepted => "Accepted",
+            SubmissionStatus::Locked => "Locked",
         }
     }
 }

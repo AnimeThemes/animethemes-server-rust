@@ -2,7 +2,7 @@ use laravel::model::{HasMany, Hooks, MorphMany, MorphRelation, model};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
-use crate::models::content::{Resource, Theme};
+use crate::models::content::{Resource, SubmissionEdge, Theme};
 use crate::search::documents::SongDocument;
 
 #[model(table = "songs", hooks, searchable(document = SongDocument))]
@@ -28,10 +28,14 @@ pub struct Song {
 pub struct DraftSong {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub title: Option<String>,
     pub title_native: Option<String>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "song_submission_id")]
+    pub edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for Song {

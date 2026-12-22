@@ -4,7 +4,7 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::actions::entities::content::submissions::{change, comparison, submission};
 use crate::enums::content::ThemeType;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
@@ -24,6 +24,8 @@ pub struct SaveThemeInput {
     pub anime_id: Option<u64>,
 
     pub submission_id: Option<u64>,
+
+    pub comparison_id: Option<u64>,
 
     pub r#type: Option<ThemeType>,
 
@@ -70,14 +72,22 @@ impl SaveThemeAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let draft = DraftTheme::create()
+        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::Theme).await?;
+
+        let values = DraftTheme::create()
+            .submission_id(submission.id)
             .slug(input.slug)
             .r#type(input.r#type)
-            .when_defined(input.sequence, |b, v| b.sequence(v))
-            .await?;
+            .when_defined(input.sequence, |b, v| b.sequence(v));
+
+        let draft = match existing.as_ref().and_then(|edge| edge.theme_submission_id) {
+            Some(id) => DraftTheme::update_or_create(DraftTheme::id.eq(id), values).await?,
+            None => values.await?,
+        };
 
         comparison(
             &submission,
+            existing,
             SubmissionComparisonType::Theme,
             SubmissionComparison::create().theme_id(input.id),
             SubmissionEdge::create()

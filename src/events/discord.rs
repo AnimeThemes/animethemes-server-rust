@@ -186,12 +186,9 @@ impl SubmissionNotification {
         }
     }
 
-    pub fn reviewed(description: String, status: &str) -> Self {
+    pub fn reviewed(description: String) -> Self {
         Self {
-            embed: CreateEmbed::new()
-                .color(UPDATED_COLOR)
-                .description(description)
-                .field("Status", status, true),
+            embed: CreateEmbed::new().color(UPDATED_COLOR).description(description),
         }
     }
 

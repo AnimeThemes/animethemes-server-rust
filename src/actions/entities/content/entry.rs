@@ -4,7 +4,7 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::actions::entities::content::submissions::{change, comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
@@ -20,6 +20,8 @@ pub struct SaveEntryInput {
     pub id: Option<u64>,
 
     pub submission_id: Option<u64>,
+
+    pub comparison_id: Option<u64>,
 
     #[validate(exists(Theme::id))]
     pub theme_id: Option<u64>,
@@ -66,16 +68,24 @@ impl SaveEntryAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let draft = DraftEntry::create()
+        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::Entry).await?;
+
+        let values = DraftEntry::create()
+            .submission_id(submission.id)
             .version(input.version)
             .nsfw(input.nsfw)
             .spoiler(input.spoiler)
             .when_defined(input.episodes, |b, v| b.episodes(v))
-            .when_defined(input.notes, |b, v| b.notes(v))
-            .await?;
+            .when_defined(input.notes, |b, v| b.notes(v));
+
+        let draft = match existing.as_ref().and_then(|edge| edge.entry_submission_id) {
+            Some(id) => DraftEntry::update_or_create(DraftEntry::id.eq(id), values).await?,
+            None => values.await?,
+        };
 
         comparison(
             &submission,
+            existing,
             SubmissionComparisonType::Entry,
             SubmissionComparison::create().theme_id(input.theme_id).entry_id(id),
             SubmissionEdge::create()

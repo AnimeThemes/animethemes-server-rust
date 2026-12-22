@@ -4,7 +4,7 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::authorize_submission;
+use crate::actions::entities::content::submissions::submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftThemeGroup, ThemeGroup};
 use crate::policies::content::themegroup::ThemeGroupPolicy;
@@ -15,6 +15,10 @@ use crate::policies::user::submission::SubmissionPolicy;
 pub struct SaveThemeGroupInput {
     #[graphql(skip)]
     pub id: Option<u64>,
+
+    pub submission_id: Option<u64>,
+
+    pub draft_id: Option<u64>,
 
     #[validate(min_length(1), max_length(192))]
     pub name: Option<String>,
@@ -31,8 +35,8 @@ impl SaveThemeGroupAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
-            return Self::save_submission(id, input, user).await;
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+            return Self::save_submission(input, user).await;
         }
 
         let model = match id {
@@ -43,13 +47,31 @@ impl SaveThemeGroupAction {
         Ok(Self::save_published(model, input, user).await?.id)
     }
 
-    async fn save_submission(_id: Option<u64>, input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
-        authorize_submission(user).await?;
+    async fn save_submission(input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
+        let tx = laravel::db::begin().await?;
 
-        let draft = DraftThemeGroup::create()
-            .name(input.name.as_deref())
-            .slug(input.slug.as_deref())
-            .await?;
+        let submission = submission(input.submission_id, user).await?;
+
+        let values = DraftThemeGroup::create()
+            .submission_id(submission.id)
+            .when_some(input.name, |b, v| b.name(Some(v)))
+            .when_some(input.slug, |b, v| b.slug(Some(v)));
+
+        let draft = match input.draft_id {
+            Some(draft_id) => {
+                DraftThemeGroup::query()
+                    .filter(DraftThemeGroup::id.eq(draft_id))
+                    .filter(DraftThemeGroup::submission_id.eq(submission.id))
+                    .first()
+                    .await?
+                    .ok_or(AppError::NotFound)?;
+
+                DraftThemeGroup::update_or_create(DraftThemeGroup::id.eq(draft_id), values).await?
+            }
+            None => values.await?,
+        };
+
+        tx.commit().await?;
 
         Ok(draft.id)
     }

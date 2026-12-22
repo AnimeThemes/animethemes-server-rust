@@ -4,7 +4,7 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::actions::entities::content::submissions::{change, comparison, submission};
 use crate::models::auth::User;
 use crate::models::content::{
     AnimeStudio, DraftStudio, Studio, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
@@ -19,6 +19,8 @@ pub struct SaveAnimeStudioInput {
     pub id: Option<u64>,
 
     pub submission_id: Option<u64>,
+
+    pub comparison_id: Option<u64>,
 
     pub anime_id: Option<u64>,
 
@@ -54,8 +56,11 @@ impl SaveAnimeStudioAction {
 
         let submission = submission(input.submission_id, user).await?;
 
+        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::AnimeStudio).await?;
+
         let edge = comparison(
             &submission,
+            existing,
             SubmissionComparisonType::AnimeStudio,
             SubmissionComparison::create().anime_studio_id(id),
             SubmissionEdge::create()

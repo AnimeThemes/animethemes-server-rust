@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::actions::entities::content::submissions::{change, comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
@@ -34,6 +34,8 @@ pub struct SaveSynonymInput {
     pub id: Option<u64>,
 
     pub submission_id: Option<u64>,
+
+    pub comparison_id: Option<u64>,
 
     pub entity: Option<SynonymableType>,
 
@@ -71,6 +73,8 @@ impl SaveSynonymAction {
 
         let submission = submission(input.submission_id, user).await?;
 
+        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::Synonym).await?;
+
         let current = match id {
             Some(id) => Some(Synonym::find_or_fail(id).await?),
             None => None,
@@ -96,13 +100,19 @@ impl SaveSynonymAction {
             None => edge,
         };
 
-        let draft = DraftSynonym::create()
+        let values = DraftSynonym::create()
+            .submission_id(submission.id)
             .text(input.text)
-            .when_defined(input.language, |b, v| b.language(v))
-            .await?;
+            .when_defined(input.language, |b, v| b.language(v));
+
+        let draft = match existing.as_ref().and_then(|edge| edge.synonym_submission_id) {
+            Some(id) => DraftSynonym::update_or_create(DraftSynonym::id.eq(id), values).await?,
+            None => values.await?,
+        };
 
         comparison(
             &submission,
+            existing,
             SubmissionComparisonType::Synonym,
             SubmissionComparison::create().synonym_id(id),
             edge.synonym_submission_id(Some(draft.id)),

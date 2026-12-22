@@ -1,12 +1,12 @@
 use futures_util::TryStreamExt;
-use laravel::model::{BelongsTo, BelongsToMany, Hooks, MorphMany, MorphRelation, Relation, model};
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, Hooks, MorphMany, MorphRelation, Relation, model};
 use laravel::time::Timestamp;
 
 use crate::enums::LocalizedEnum;
 use crate::enums::content::ThemeType;
 use crate::models::Nameable;
 use crate::models::content::entry_videos::EntryVideoPivot;
-use crate::models::content::{Resource, Theme, Video};
+use crate::models::content::{Resource, SubmissionEdge, Theme, Video};
 use crate::models::user::Favorite;
 use crate::search::documents::EntryDocument;
 
@@ -46,6 +46,7 @@ pub struct Entry {
 pub struct DraftEntry {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub episodes: Option<String>,
     pub notes: Option<String>,
     pub nsfw: Option<bool>,
@@ -53,6 +54,9 @@ pub struct DraftEntry {
     pub version: Option<i32>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "entry_submission_id")]
+    pub edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for Entry {

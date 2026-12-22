@@ -1,9 +1,9 @@
-use laravel::model::{BelongsToMany, Hooks, MorphMany, MorphRelation, model};
+use laravel::model::{BelongsToMany, HasMany, Hooks, MorphMany, MorphRelation, model};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
 use crate::models::content::anime_studios::AnimeStudioPivot;
-use crate::models::content::{Anime, Image, Resource};
+use crate::models::content::{Anime, Image, Resource, SubmissionEdge};
 use crate::search::documents::StudioDocument;
 
 #[model(table = "studios", morph = "studio", hooks, searchable(document = StudioDocument))]
@@ -32,10 +32,14 @@ pub struct Studio {
 pub struct DraftStudio {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub slug: Option<String>,
     pub name: Option<String>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "studio_submission_id")]
+    pub edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for Studio {
