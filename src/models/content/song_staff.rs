@@ -77,7 +77,7 @@ impl Nameable for SongStaff {
 }
 
 fn credited(name: String, alias: Option<&str>, r#as: Option<&str>) -> String {
-    let name = alias.map_or(name, str::to_owned);
+    let name = alias.filter(|value| !value.is_empty()).map_or(name, str::to_owned);
 
     match r#as.filter(|value| !value.is_empty()) {
         Some(character) => format!("{character} (CV: {name})"),
