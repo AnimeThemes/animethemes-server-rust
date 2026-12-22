@@ -6,11 +6,11 @@ use laravel::validation::Validate;
 use serde::Deserialize;
 
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::authorize_submission;
+use crate::actions::entities::content::submissions::{merge_changed_fields, submission};
 use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{Artist, DraftArtist, Submission};
+use crate::models::content::{Artist, DraftArtist, DraftArtistCreate, Submission};
 use crate::policies::content::artist::ArtistPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 use crate::{AppError, features};
@@ -31,6 +31,7 @@ pub struct SaveArtistInput {
     #[validate(min_length(1), max_length(5000))]
     pub submission_sources: Option<String>,
     pub submission_id: Option<u64>,
+    pub draft_id: Option<u64>,
     #[validate(max_length(5000))]
     pub moderator_notes: Sometimes<Option<String>>,
     pub moderator_id: Sometimes<Option<u64>>,
@@ -56,7 +57,7 @@ impl SaveArtistAction {
         input.validate().await.map_err(AppError::from)?;
 
         if let Some(submission_id) = input.submission_id {
-            return Self::review_submission(submission_id, input, user).await;
+            return Self::update_submission(submission_id, input, user).await;
         }
 
         if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
@@ -64,7 +65,7 @@ impl SaveArtistAction {
                 return Self::create_submission(id, input, user).await;
             }
 
-            return Self::save_submission(input, user).await;
+            return Err(AppError::ForbiddenWithMessage("submission_id is required".into()));
         }
 
         let model = match id {
@@ -75,19 +76,15 @@ impl SaveArtistAction {
         Ok(Self::save_published(model, input, user).await?.id)
     }
 
-    async fn save_submission(input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
-        authorize_submission(user).await?;
+    fn draft(submission_id: u64, input: &mut SaveArtistInput) -> DraftArtistCreate {
+        let name = input.name.take().unwrap_or_default();
 
-        let name = input.name.as_ref();
-
-        let draft = DraftArtist::create()
-            .name(name.and_then(|value| value.main.as_deref()))
-            .name_native(name.and_then(|value| value.native.as_deref()))
-            .slug(input.slug.as_deref())
-            .when_defined(input.information, |b, v| b.information(v))
-            .await?;
-
-        Ok(draft.id)
+        DraftArtist::create()
+            .submission_id(submission_id)
+            .when_some(name.main, |b, v| b.name(Some(v)))
+            .when_some(name.native, |b, v| b.name_native(Some(v)))
+            .when_some(input.slug.take(), |b, v| b.slug(Some(v)))
+            .when_defined(std::mem::take(&mut input.information), |b, v| b.information(v))
     }
 
     fn changed_fields(input: &SaveArtistInput) -> Vec<String> {
@@ -105,7 +102,7 @@ impl SaveArtistAction {
         .collect()
     }
 
-    async fn create_submission(id: u64, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+    async fn create_submission(id: u64, mut input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
         if !feature::active(features::allow_submissions).await? {
             return Err(AppError::ForbiddenWithMessage(
                 "Submissions are currently closed.".into(),
@@ -120,56 +117,88 @@ impl SaveArtistAction {
 
         let tx = laravel::db::begin().await?;
 
-        let name = input.name.as_ref();
-
-        let draft = DraftArtist::create()
-            .name(name.and_then(|value| value.main.as_deref()))
-            .name_native(name.and_then(|value| value.native.as_deref()))
-            .slug(input.slug.as_deref())
-            .when_defined(input.information, |b, v| b.information(v))
-            .await?;
-
-        let submission = Submission::create()
+        let mut submission = Submission::create()
             .r#type(SubmissionType::Artist)
             .artist_id(Some(id))
-            .artist_submission_id(Some(draft.id))
             .changed_fields(Some(Json(changed_fields)))
             .user_id(Some(user.id))
-            .sources(input.submission_sources.unwrap_or_default())
+            .sources(input.submission_sources.take().unwrap_or_default())
             .status(SubmissionStatus::Pending)
             .await?;
+
+        let draft = Self::draft(submission.id, &mut input).await?;
+
+        submission.update().artist_submission_id(Some(draft.id)).await?;
 
         tx.commit().await?;
 
         Ok(submission.id)
     }
 
-    async fn review_submission(submission_id: u64, input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+    async fn update_submission(submission_id: u64, mut input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
+        let changed_fields = Self::changed_fields(&input);
+        let mut saved = submission_id;
+
         let tx = laravel::db::begin().await?;
 
-        let mut submission = Submission::query()
-            .filter(Submission::id.eq(submission_id))
-            .filter(Submission::r#type.eq(SubmissionType::Artist))
-            .lock_for_update()
-            .first_or_fail()
-            .await?;
+        if !changed_fields.is_empty() || input.submission_sources.is_some() {
+            let mut submission = submission(Some(submission_id), user).await?;
+            let mut fields = None;
 
-        user.authorize(SubmissionPolicy::update, &submission).await?;
+            if !changed_fields.is_empty() {
+                let values = Self::draft(submission.id, &mut input);
 
-        submission
-            .update()
-            .when_some(input.status, |b, v| b.status(v))
-            .when_defined(input.moderator_id, |b, v| b.moderator_id(v))
-            .when_defined(input.moderator_notes, |b, v| b.moderator_notes(v))
-            .when_some(
-                input.status.filter(|status| *status != SubmissionStatus::Pending),
-                |b, _| b.finished_at(Some(laravel::now())),
-            )
-            .await?;
+                let draft = match input.draft_id {
+                    Some(draft_id) => {
+                        DraftArtist::query()
+                            .filter(DraftArtist::id.eq(draft_id))
+                            .filter(DraftArtist::submission_id.eq(submission.id))
+                            .first()
+                            .await?
+                            .ok_or(AppError::NotFound)?;
+
+                        DraftArtist::update_or_create(DraftArtist::id.eq(draft_id), values).await?
+                    }
+                    None => values.await?,
+                };
+
+                if Some(draft.id) == submission.artist_submission_id {
+                    fields = Some(merge_changed_fields(&submission, changed_fields));
+                }
+
+                saved = draft.id;
+            }
+
+            submission
+                .update()
+                .when_some(fields, |b, v| b.changed_fields(Some(Json(v))))
+                .when_some(input.submission_sources.take(), |b, v| b.sources(v))
+                .await?;
+        }
+
+        if input.status.is_some() || !input.moderator_id.0.is_missing() || !input.moderator_notes.0.is_missing() {
+            let mut submission = Submission::query()
+                .filter(Submission::id.eq(submission_id))
+                .filter(Submission::r#type.eq(SubmissionType::Artist))
+                .lock_for_update()
+                .first_or_fail()
+                .await?;
+
+            user.authorize(SubmissionPolicy::review, &submission).await?;
+
+            submission
+                .update()
+                .when_some(input.status, |b, v| {
+                    b.status(v).finished_at(v.is_finished().then(laravel::now))
+                })
+                .when_defined(input.moderator_id, |b, v| b.moderator_id(v))
+                .when_defined(input.moderator_notes, |b, v| b.moderator_notes(v))
+                .await?;
+        }
 
         tx.commit().await?;
 
-        Ok(submission_id)
+        Ok(saved)
     }
 
     async fn save_published(artist: Option<Artist>, input: SaveArtistInput, user: &User) -> Result<Artist, AppError> {

@@ -4,7 +4,7 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::actions::entities::content::submissions::{change, comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
@@ -20,6 +20,8 @@ pub struct SaveThemeStaffInput {
     pub id: Option<u64>,
 
     pub submission_id: Option<u64>,
+
+    pub comparison_id: Option<u64>,
 
     #[validate(exists(Theme::id))]
     pub theme_id: Option<u64>,
@@ -75,8 +77,11 @@ impl SaveThemeStaffAction {
 
         let theme_id = input.theme_id.or(current.as_ref().map(|staff| staff.theme_id));
 
+        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::ThemeStaff).await?;
+
         let edge = comparison(
             &submission,
+            existing,
             SubmissionComparisonType::ThemeStaff,
             SubmissionComparison::create().theme_staff_id(id).theme_id(theme_id),
             SubmissionEdge::create()

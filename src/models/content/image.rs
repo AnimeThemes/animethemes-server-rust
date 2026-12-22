@@ -1,11 +1,11 @@
 use laravel::db::Builder;
-use laravel::model::{Column, MorphTo, MorphType, model, morph};
+use laravel::model::{Column, HasMany, MorphTo, MorphType, model, morph};
 use laravel::time::Timestamp;
 use laravel_sortable::Sortable;
 
 use crate::enums::content::ImageFacet;
 use crate::models::Nameable;
-use crate::models::content::{Anime, Artist, Studio};
+use crate::models::content::{Anime, Artist, Studio, SubmissionEdge};
 
 #[morph]
 pub enum ImageableType {
@@ -56,11 +56,15 @@ laravel_sortable::sortable_hooks!(Image);
 pub struct DraftImage {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub facet: Option<ImageFacet>,
     pub path: Option<String>,
     pub mimetype: Option<String>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "image_submission_id")]
+    pub edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for Image {

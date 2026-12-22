@@ -333,6 +333,10 @@ pub struct SubmissionComparison {
 
 #[Object]
 impl SubmissionComparison {
+    async fn id(&self) -> u64 {
+        self.id
+    }
+
     /// The requested changes to the snapshot
     async fn submission(&self, ctx: &Context<'_>) -> Result<SubmissionEdge> {
         let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionEdgeLoader>>();

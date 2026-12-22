@@ -1,9 +1,9 @@
-use laravel::model::{MorphTo, MorphType, model, morph};
+use laravel::model::{HasMany, MorphTo, MorphType, model, morph};
 use laravel::time::Timestamp;
 
 use crate::enums::content::ResourceSite;
 use crate::models::Nameable;
-use crate::models::content::{Anime, Artist, Entry, Song, Studio};
+use crate::models::content::{Anime, Artist, Entry, Song, Studio, SubmissionEdge};
 
 #[morph]
 pub enum ResourceableType {
@@ -38,12 +38,16 @@ pub struct Resource {
 pub struct DraftResource {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub external_id: Option<i32>,
     pub link: Option<String>,
     pub site: Option<ResourceSite>,
     pub r#as: Option<String>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "resource_submission_id")]
+    pub edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for Resource {

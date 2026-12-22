@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::ThemeType;
 use crate::models::Nameable;
-use crate::models::content::{Anime, Entry, Resource, Song, ThemeGroup};
+use crate::models::content::{Anime, Entry, Resource, Song, SubmissionEdge, ThemeGroup};
 use crate::search::documents::ThemeDocument;
 
 #[model(table = "themes", hooks, searchable(document = ThemeDocument))]
@@ -40,11 +40,15 @@ pub struct Theme {
 pub struct DraftTheme {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub sequence: Option<i32>,
     pub slug: Option<String>,
     pub r#type: Option<ThemeType>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "theme_submission_id")]
+    pub edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for Theme {

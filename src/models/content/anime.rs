@@ -50,6 +50,7 @@ pub struct Anime {
 pub struct DraftAnime {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub format: Option<AnimeFormat>,
     pub season: Option<AnimeSeason>,
     pub slug: Option<String>,

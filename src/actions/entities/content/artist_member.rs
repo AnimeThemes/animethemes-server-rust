@@ -4,7 +4,7 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::actions::entities::content::submissions::{change, comparison, submission};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
 use crate::models::content::{
@@ -20,6 +20,8 @@ pub struct SaveArtistMemberInput {
     pub id: Option<u64>,
 
     pub submission_id: Option<u64>,
+
+    pub comparison_id: Option<u64>,
 
     #[validate(exists(Artist::id))]
     pub artist_id: Option<u64>,
@@ -80,8 +82,11 @@ impl SaveArtistMemberAction {
             ArtistMember::find_or_fail(id).await?;
         }
 
+        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::ArtistMember).await?;
+
         let edge = comparison(
             &submission,
+            existing,
             SubmissionComparisonType::ArtistMember,
             SubmissionComparison::create().artist_member_id(id),
             SubmissionEdge::create()

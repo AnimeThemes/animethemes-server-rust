@@ -1,8 +1,8 @@
-use laravel::model::{MorphTo, MorphType, model, morph};
+use laravel::model::{HasMany, MorphTo, MorphType, model, morph};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
-use crate::models::content::{Anime, Artist};
+use crate::models::content::{Anime, Artist, SubmissionEdge};
 
 #[morph]
 pub enum SynonymableType {
@@ -32,11 +32,15 @@ pub struct Synonym {
 pub struct DraftSynonym {
     #[key]
     pub id: u64,
+    pub submission_id: u64,
     pub language: Option<String>,
     pub text: Option<String>,
 
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "synonym_submission_id")]
+    pub edges: HasMany<SubmissionEdge>,
 }
 
 impl Nameable for Synonym {

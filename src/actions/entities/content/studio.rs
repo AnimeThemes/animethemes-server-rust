@@ -4,7 +4,7 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::authorize_submission;
+use crate::actions::entities::content::submissions::submission;
 use crate::models::auth::User;
 use crate::models::content::{DraftStudio, Studio};
 use crate::policies::content::studio::StudioPolicy;
@@ -15,6 +15,10 @@ use crate::policies::user::submission::SubmissionPolicy;
 pub struct SaveStudioInput {
     #[graphql(skip)]
     pub id: Option<u64>,
+
+    pub submission_id: Option<u64>,
+
+    pub draft_id: Option<u64>,
 
     #[validate(required_without(id), min_length(1), max_length(192))]
     pub name: Option<String>,
@@ -31,7 +35,7 @@ impl SaveStudioAction {
 
         input.validate().await.map_err(AppError::from)?;
 
-        if !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
+        if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;
         }
 
@@ -44,12 +48,30 @@ impl SaveStudioAction {
     }
 
     async fn save_submission(input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
-        authorize_submission(user).await?;
+        let tx = laravel::db::begin().await?;
 
-        let draft = DraftStudio::create()
-            .name(input.name.as_deref())
-            .slug(input.slug.as_deref())
-            .await?;
+        let submission = submission(input.submission_id, user).await?;
+
+        let values = DraftStudio::create()
+            .submission_id(submission.id)
+            .when_some(input.name, |b, v| b.name(Some(v)))
+            .when_some(input.slug, |b, v| b.slug(Some(v)));
+
+        let draft = match input.draft_id {
+            Some(draft_id) => {
+                DraftStudio::query()
+                    .filter(DraftStudio::id.eq(draft_id))
+                    .filter(DraftStudio::submission_id.eq(submission.id))
+                    .first()
+                    .await?
+                    .ok_or(AppError::NotFound)?;
+
+                DraftStudio::update_or_create(DraftStudio::id.eq(draft_id), values).await?
+            }
+            None => values.await?,
+        };
+
+        tx.commit().await?;
 
         Ok(draft.id)
     }

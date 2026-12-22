@@ -20,10 +20,10 @@ mod themegroup;
 mod video;
 mod videoscript;
 
-pub use anime::{Anime, DraftAnime};
+pub use anime::{Anime, DraftAnime, DraftAnimeCreate};
 pub use anime_series::AnimeSeries;
 pub use anime_studios::AnimeStudio;
-pub use artist::{Artist, DraftArtist};
+pub use artist::{Artist, DraftArtist, DraftArtistCreate};
 pub use artist_members::ArtistMember;
 pub use audio::Audio;
 pub use entry::{DraftEntry, Entry};

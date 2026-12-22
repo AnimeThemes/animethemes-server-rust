@@ -34,31 +34,39 @@ impl SubmissionPolicy {
             return Access::allow();
         }
 
-        Access::deny_with_status(403)
+        Access::deny("Submissions are in beta and only available to patrons at this time.")
     }
 
-    pub fn update(user: &User, submission: &Submission) -> Access {
-        if submission.status != SubmissionStatus::Pending {
+    pub fn review(user: &User, submission: &Submission) -> Access {
+        if !has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
+            return Access::deny_as_not_found();
+        }
+
+        if submission.status.is_finished() {
             return Access::deny_with_status(403);
         }
 
-        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
-            return Access::allow();
-        }
-
-        Access::deny_as_not_found()
+        Access::allow()
     }
 
-    pub fn append_change(user: &User, submission: &Submission) -> Access {
-        if Some(user.id) == submission.user_id {
-            if submission.status != SubmissionStatus::Pending {
+    pub fn edit(user: &User, submission: &Submission) -> Access {
+        if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
+            if submission.status.is_finished() {
                 return Access::deny_with_status(403);
             }
 
             return Access::allow();
         }
 
-        Access::deny_as_not_found()
+        if Some(user.id) != submission.user_id {
+            return Access::deny_as_not_found();
+        }
+
+        if submission.status != SubmissionStatus::Pending {
+            return Access::deny_with_status(403);
+        }
+
+        Access::allow()
     }
 
     /// Special permission to bypass submission creation and create direct entities

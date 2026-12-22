@@ -17,6 +17,7 @@ use crate::graphql::mutations::content::series::SeriesMutation;
 use crate::graphql::mutations::content::song::SongMutation;
 use crate::graphql::mutations::content::songstaff::SongStaffMutation;
 use crate::graphql::mutations::content::studio::StudioMutation;
+use crate::graphql::mutations::content::submission::SubmissionMutation;
 use crate::graphql::mutations::content::synonym::SynonymMutation;
 use crate::graphql::mutations::content::theme::ThemeMutation;
 use crate::graphql::mutations::content::themegroup::ThemeGroupMutation;
@@ -48,6 +49,7 @@ pub struct ContentMutations(
     SongMutation,
     SongStaffMutation,
     StudioMutation,
+    SubmissionMutation,
     SynonymMutation,
     ThemeMutation,
     ThemeGroupMutation,
