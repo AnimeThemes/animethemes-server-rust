@@ -1,9 +1,10 @@
 use laravel::db::Builder;
-use laravel::model::{BelongsTo, Column, model};
+use laravel::model::{BelongsTo, Column, Draft, Hooks, model};
 use laravel::time::Timestamp;
 use laravel_sortable::Sortable;
 
 use crate::models::Nameable;
+use crate::models::content::submissions::forget_targets;
 use crate::models::content::{Artist, Song};
 
 #[model(table = "song_staff", hooks)]
@@ -46,8 +47,6 @@ impl Sortable for SongStaff {
     }
 }
 
-laravel_sortable::sortable_hooks!(SongStaff);
-
 impl Nameable for SongStaff {
     fn label(&self) -> &'static str {
         if self.member_id.is_some() { "Member" } else { "Artist" }
@@ -82,5 +81,17 @@ fn credited(name: String, alias: Option<&str>, r#as: Option<&str>) -> String {
     match r#as.filter(|value| !value.is_empty()) {
         Some(character) => format!("{character} (CV: {name})"),
         None => name,
+    }
+}
+
+impl Hooks for SongStaff {
+    async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
+        laravel_sortable::creating(draft).await
+    }
+
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<SongStaff>([self.id]).await?;
+
+        Ok(())
     }
 }

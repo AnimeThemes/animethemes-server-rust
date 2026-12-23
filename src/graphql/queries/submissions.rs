@@ -2,7 +2,7 @@ use async_graphql::connection::{Connection, DefaultConnectionName, EdgeNameType,
 use async_graphql::{Context, InputObject, Object, OutputType, Result, ResultExt};
 use laravel::auth::{Auth, Authorizable};
 use laravel::db::Direction;
-use laravel::model::Relation;
+use laravel::model::{MorphRelation, MorphType};
 
 use crate::AppError;
 use crate::enums::{SubmissionStatus, SubmissionType};
@@ -96,15 +96,29 @@ impl SubmissionQuery {
 
         let query = SubmissionModel::query()
             .filter(filter.status.map(|v| SubmissionModel::status.eq(v)))
-            .filter(filter.r#type.map(|v| SubmissionModel::r#type.eq(v)))
-            .filter(filter.anime_id.map(|v| SubmissionModel::anime_id.eq(v)))
-            .filter(filter.artist_id.map(|v| SubmissionModel::artist_id.eq(v)))
+            .filter(filter.r#type.map(|v| v.condition()))
+            .filter(filter.anime_id.map(|v| {
+                SubmissionModel::subject_type.eq(Some(MorphType::of::<Anime>()))
+                    & SubmissionModel::subject_id.eq(Some(v))
+            }))
+            .filter(filter.artist_id.map(|v| {
+                SubmissionModel::subject_type.eq(Some(MorphType::of::<Artist>()))
+                    & SubmissionModel::subject_id.eq(Some(v))
+            }))
             .filter(filter.moderator_id.map(|v| SubmissionModel::moderator_id.eq(v)))
             .filter(filter.title_like.map(|v| {
-                SubmissionModel::anime.exists_where(Anime::title.like(v.clone()))
-                    | SubmissionModel::anime_submission.exists_where(DraftAnime::title.like(v.clone()))
-                    | SubmissionModel::artist.exists_where(Artist::name.like(v.clone()))
-                    | SubmissionModel::artist_submission.exists_where(DraftArtist::name.like(v))
+                SubmissionModel::subject
+                    .of::<Anime>()
+                    .exists_where(Anime::title.like(v.clone()))
+                    | SubmissionModel::draft
+                        .of::<DraftAnime>()
+                        .exists_where(DraftAnime::title.like(v.clone()))
+                    | SubmissionModel::subject
+                        .of::<Artist>()
+                        .exists_where(Artist::name.like(v.clone()))
+                    | SubmissionModel::draft
+                        .of::<DraftArtist>()
+                        .exists_where(DraftArtist::name.like(v))
             }));
 
         let mut cursor_sorts = sort

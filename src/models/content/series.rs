@@ -1,12 +1,13 @@
-use laravel::model::{BelongsToMany, HasMany, model};
+use laravel::model::{BelongsToMany, HasMany, Hooks, model};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
 use crate::models::content::anime_series::AnimeSeriesPivot;
-use crate::models::content::{Anime, SubmissionEdge};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{Anime, AnimeSeries, SubmissionChange};
 use crate::search::documents::SeriesDocument;
 
-#[model(table = "series", searchable(document = SeriesDocument))]
+#[model(table = "series", searchable(document = SeriesDocument), hooks)]
 pub struct Series {
     #[key]
     #[column("series_id")]
@@ -33,7 +34,7 @@ pub struct DraftSeries {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "series_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Series {
@@ -43,5 +44,20 @@ impl Nameable for Series {
 
     async fn get_name(&mut self) -> laravel::Result<String> {
         Ok(self.title.clone())
+    }
+}
+
+impl Hooks for Series {
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Series>([self.id]).await?;
+
+        forget_targets::<AnimeSeries>(
+            AnimeSeries::query()
+                .filter(AnimeSeries::series_id.eq(self.id))
+                .select_column(AnimeSeries::id),
+        )
+        .await?;
+
+        Ok(())
     }
 }

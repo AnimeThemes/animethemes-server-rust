@@ -1,8 +1,9 @@
-use laravel::model::{HasMany, MorphTo, MorphType, model, morph};
+use laravel::model::{HasMany, Hooks, MorphTo, MorphType, model, morph};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
-use crate::models::content::{Anime, Artist, SubmissionEdge};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{Anime, Artist, SubmissionChange};
 
 #[morph]
 pub enum SynonymableType {
@@ -10,7 +11,7 @@ pub enum SynonymableType {
     Artist(Artist),
 }
 
-#[model(table = "synonyms", morph = "synonym")]
+#[model(table = "synonyms", morph = "synonym", hooks)]
 pub struct Synonym {
     #[key]
     #[column("synonym_id")]
@@ -40,7 +41,7 @@ pub struct DraftSynonym {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "synonym_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Synonym {
@@ -66,5 +67,13 @@ impl Nameable for SynonymableType {
             Self::Anime(model) => model.get_name().await,
             Self::Artist(model) => model.get_name().await,
         }
+    }
+}
+
+impl Hooks for Synonym {
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Synonym>([self.id]).await?;
+
+        Ok(())
     }
 }

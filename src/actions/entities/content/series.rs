@@ -5,9 +5,11 @@ use serde::Deserialize;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::submission;
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::models::auth::User;
-use crate::models::content::{DraftSeries, Series};
+use crate::models::content::{DraftSeries, Series, SubmissionChange};
 use crate::policies::content::series::SeriesPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -19,7 +21,9 @@ pub struct SaveSeriesInput {
 
     pub submission_id: Option<u64>,
 
-    pub draft_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     pub title: Option<SeriesTitleInput>,
 
@@ -51,13 +55,25 @@ impl SaveSeriesAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<Series>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(input: SaveSeriesInput, user: &User) -> Result<u64, AppError> {
         let tx = laravel::db::begin().await?;
 
         let submission = submission(input.submission_id, user).await?;
+
+        let existing = find_change::<Series>(&submission, input.change_id).await?;
 
         let title = input.title.as_ref();
 
@@ -66,19 +82,18 @@ impl SaveSeriesAction {
             .when_some(title.and_then(|value| value.romaji.clone()), |b, v| b.title(Some(v)))
             .when_some(input.slug, |b, v| b.slug(Some(v)));
 
-        let draft = match input.draft_id {
-            Some(draft_id) => {
-                DraftSeries::query()
-                    .filter(DraftSeries::id.eq(draft_id))
-                    .filter(DraftSeries::submission_id.eq(submission.id))
-                    .first()
-                    .await?
-                    .ok_or(AppError::NotFound)?;
-
-                DraftSeries::update_or_create(DraftSeries::id.eq(draft_id), values).await?
-            }
+        let draft = match existing.as_ref().and_then(|change| change.series_submission_id) {
+            Some(id) => DraftSeries::update_or_create(DraftSeries::id.eq(id), values).await?,
             None => values.await?,
         };
+
+        save_change::<Series>(
+            &submission,
+            existing,
+            input.id,
+            SubmissionChange::create().series_submission_id(Some(draft.id)),
+        )
+        .await?;
 
         tx.commit().await?;
 

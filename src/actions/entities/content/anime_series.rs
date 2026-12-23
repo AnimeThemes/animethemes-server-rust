@@ -4,11 +4,11 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{change, comparison, submission};
-use crate::models::auth::User;
-use crate::models::content::{
-    AnimeSeries, DraftSeries, Series, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
 };
+use crate::models::auth::User;
+use crate::models::content::{AnimeSeries, DraftSeries, Series, SubmissionChange};
 use crate::policies::content::anime::AnimePolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -20,7 +20,9 @@ pub struct SaveAnimeSeriesInput {
 
     pub submission_id: Option<u64>,
 
-    pub comparison_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     pub anime_id: Option<u64>,
 
@@ -48,7 +50,17 @@ impl SaveAnimeSeriesAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<AnimeSeries>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(id: Option<u64>, input: SaveAnimeSeriesInput, user: &User) -> Result<u64, AppError> {
@@ -56,14 +68,13 @@ impl SaveAnimeSeriesAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::AnimeSeries).await?;
+        let existing = find_change::<AnimeSeries>(&submission, input.change_id).await?;
 
-        let edge = comparison(
+        let edge = save_change::<AnimeSeries>(
             &submission,
             existing,
-            SubmissionComparisonType::AnimeSeries,
-            SubmissionComparison::create().anime_series_id(id),
-            SubmissionEdge::create()
+            id,
+            SubmissionChange::create()
                 .series_id(input.series_id)
                 .series_submission_id(input.series_submission_id),
         )

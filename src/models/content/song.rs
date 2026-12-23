@@ -2,7 +2,8 @@ use laravel::model::{HasMany, Hooks, MorphMany, MorphRelation, model};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
-use crate::models::content::{Resource, SubmissionEdge, Theme};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{Resource, SongStaff, SubmissionChange, Theme};
 use crate::search::documents::SongDocument;
 
 #[model(table = "songs", hooks, searchable(document = SongDocument))]
@@ -35,7 +36,7 @@ pub struct DraftSong {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "song_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Song {
@@ -50,6 +51,14 @@ impl Nameable for Song {
 
 impl Hooks for Song {
     async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Song>([self.id]).await?;
+
+        forget_targets::<SongStaff>(
+            SongStaff::query()
+                .filter(SongStaff::song_id.eq(self.id))
+                .select_column(SongStaff::id),
+        )
+        .await?;
         for model in Resource::query().filter(Resource::resourceable.is(self)).get().await? {
             model.delete().await?;
         }

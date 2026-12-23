@@ -4,9 +4,11 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::submission;
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::models::auth::User;
-use crate::models::content::{DraftStudio, Studio};
+use crate::models::content::{DraftStudio, Studio, SubmissionChange};
 use crate::policies::content::studio::StudioPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -18,7 +20,9 @@ pub struct SaveStudioInput {
 
     pub submission_id: Option<u64>,
 
-    pub draft_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     #[validate(required_without(id), min_length(1), max_length(192))]
     pub name: Option<String>,
@@ -44,7 +48,17 @@ impl SaveStudioAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<Studio>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(input: SaveStudioInput, user: &User) -> Result<u64, AppError> {
@@ -52,24 +66,25 @@ impl SaveStudioAction {
 
         let submission = submission(input.submission_id, user).await?;
 
+        let existing = find_change::<Studio>(&submission, input.change_id).await?;
+
         let values = DraftStudio::create()
             .submission_id(submission.id)
             .when_some(input.name, |b, v| b.name(Some(v)))
             .when_some(input.slug, |b, v| b.slug(Some(v)));
 
-        let draft = match input.draft_id {
-            Some(draft_id) => {
-                DraftStudio::query()
-                    .filter(DraftStudio::id.eq(draft_id))
-                    .filter(DraftStudio::submission_id.eq(submission.id))
-                    .first()
-                    .await?
-                    .ok_or(AppError::NotFound)?;
-
-                DraftStudio::update_or_create(DraftStudio::id.eq(draft_id), values).await?
-            }
+        let draft = match existing.as_ref().and_then(|change| change.studio_submission_id) {
+            Some(id) => DraftStudio::update_or_create(DraftStudio::id.eq(id), values).await?,
             None => values.await?,
         };
+
+        save_change::<Studio>(
+            &submission,
+            existing,
+            input.id,
+            SubmissionChange::create().studio_submission_id(Some(draft.id)),
+        )
+        .await?;
 
         tx.commit().await?;
 

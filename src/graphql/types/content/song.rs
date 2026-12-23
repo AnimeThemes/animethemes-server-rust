@@ -9,7 +9,7 @@ use crate::graphql::types::content::resource::ExternalResource;
 use crate::graphql::types::content::resourceable::{ResourceableConnection, ResourceableEdge, ResourceableEdgeFields};
 use crate::graphql::types::content::song_staff::SongStaff;
 use crate::graphql::types::content::theme::Theme;
-use crate::models::content::{DraftSong, Song as SongModel};
+use crate::models::content::{DraftSong as DraftSongModel, Song as SongModel};
 
 #[derive(SimpleObject)]
 pub struct SongTitle {
@@ -105,8 +105,14 @@ impl From<SongModel> for Song {
     }
 }
 
-impl From<DraftSong> for Song {
-    fn from(model: DraftSong) -> Self {
+#[derive(SimpleObject)]
+pub struct DraftSong {
+    pub id: u64,
+    pub title: SongTitle,
+}
+
+impl From<DraftSongModel> for DraftSong {
+    fn from(model: DraftSongModel) -> Self {
         Self {
             id: model.id,
             title: SongTitle {

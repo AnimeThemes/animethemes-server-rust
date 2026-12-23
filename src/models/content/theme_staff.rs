@@ -1,10 +1,11 @@
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, Hooks, model};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
+use crate::models::content::submissions::forget_targets;
 use crate::models::content::{Artist, Theme};
 
-#[model(table = "theme_staff")]
+#[model(table = "theme_staff", hooks)]
 pub struct ThemeStaff {
     #[key]
     pub id: u64,
@@ -37,5 +38,13 @@ impl Nameable for ThemeStaff {
             Some(alias) => Ok(alias),
             None => self.artist.get_name().await,
         }
+    }
+}
+
+impl Hooks for ThemeStaff {
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<ThemeStaff>([self.id]).await?;
+
+        Ok(())
     }
 }

@@ -4,12 +4,12 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{change, comparison, submission};
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{
-    Artist, DraftArtist, DraftSong, Song, SongStaff, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
-};
+use crate::models::content::{Artist, DraftArtist, DraftSong, Song, SongStaff, SubmissionChange};
 use crate::policies::content::songstaff::SongStaffPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -21,7 +21,9 @@ pub struct SaveSongStaffInput {
 
     pub submission_id: Option<u64>,
 
-    pub comparison_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     #[validate(exists(Song::id))]
     pub song_id: Option<u64>,
@@ -73,7 +75,17 @@ impl SaveSongStaffAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<SongStaff>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(id: Option<u64>, input: SaveSongStaffInput, user: &User) -> Result<u64, AppError> {
@@ -81,14 +93,13 @@ impl SaveSongStaffAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::SongStaff).await?;
+        let existing = find_change::<SongStaff>(&submission, input.change_id).await?;
 
-        let edge = comparison(
+        let edge = save_change::<SongStaff>(
             &submission,
             existing,
-            SubmissionComparisonType::SongStaff,
-            SubmissionComparison::create().song_staff_id(id),
-            SubmissionEdge::create()
+            id,
+            SubmissionChange::create()
                 .song_id(input.song_id)
                 .song_submission_id(input.song_submission_id)
                 .artist_id(input.artist_id)

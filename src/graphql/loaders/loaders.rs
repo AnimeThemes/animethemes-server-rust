@@ -53,7 +53,7 @@ use crate::graphql::loaders::content::song::song_themes::SongThemesLoader;
 use crate::graphql::loaders::content::studio::studio_anime::StudioAnimeLoader;
 use crate::graphql::loaders::content::studio::studio_images::StudioImagesLoader;
 use crate::graphql::loaders::content::studio::studio_resources::StudioResourcesLoader;
-use crate::graphql::loaders::content::submissions::{SubmissionComparisonLoader, SubmissionEdgeLoader};
+use crate::graphql::loaders::content::submissions::SubmissionChangeLoader;
 use crate::graphql::loaders::content::theme::theme_entries::ThemeEntriesLoader;
 use crate::graphql::loaders::content::theme::theme_staffs::ThemeStaffsLoader;
 use crate::graphql::loaders::content::video::video_entries::VideoThemeEntriesLoader;
@@ -162,7 +162,6 @@ impl<Query> RegisterLoaders for SchemaBuilder<Query, Mutation, EmptySubscription
             .data(loader(VideoTracksLoader {}, can_bypass))
             .data(loader(PlaylistTracksCountLoader {}, can_bypass))
             // Submissions
-            .data(loader(SubmissionComparisonLoader, can_bypass))
-            .data(loader(SubmissionEdgeLoader, can_bypass))
+            .data(loader(SubmissionChangeLoader, can_bypass))
     }
 }
