@@ -1,11 +1,12 @@
 use laravel::db::Builder;
-use laravel::model::{Column, HasMany, MorphTo, MorphType, model, morph};
+use laravel::model::{Column, Draft, HasMany, Hooks, MorphTo, MorphType, model, morph};
 use laravel::time::Timestamp;
 use laravel_sortable::Sortable;
 
 use crate::enums::content::ImageFacet;
 use crate::models::Nameable;
-use crate::models::content::{Anime, Artist, Studio, SubmissionEdge};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{Anime, Artist, Studio, SubmissionChange};
 
 #[morph]
 pub enum ImageableType {
@@ -50,8 +51,6 @@ impl Sortable for Image {
     }
 }
 
-laravel_sortable::sortable_hooks!(Image);
-
 #[model(table = "draft_images")]
 pub struct DraftImage {
     #[key]
@@ -64,7 +63,7 @@ pub struct DraftImage {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "image_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Image {
@@ -92,5 +91,17 @@ impl Nameable for ImageableType {
             Self::Artist(model) => model.get_name().await,
             Self::Studio(model) => model.get_name().await,
         }
+    }
+}
+
+impl Hooks for Image {
+    async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
+        laravel_sortable::creating(draft).await
+    }
+
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Image>([self.id]).await?;
+
+        Ok(())
     }
 }

@@ -3,7 +3,8 @@ use laravel::time::Timestamp;
 
 use crate::models::Nameable;
 use crate::models::content::artist_members::ArtistMemberPivot;
-use crate::models::content::{Image, Resource, SongStaff, SubmissionEdge, Synonym};
+use crate::models::content::submissions::{forget_draft, forget_subject, forget_targets};
+use crate::models::content::{ArtistMember, Image, Resource, SongStaff, SubmissionChange, Synonym, ThemeStaff};
 use crate::search::documents::ArtistDocument;
 
 #[model(table = "artists", morph = "artist", hooks, searchable(document = ArtistDocument))]
@@ -42,7 +43,7 @@ pub struct Artist {
     pub groups: BelongsToMany<Artist, ArtistMemberPivot>,
 }
 
-#[model(table = "draft_artist")]
+#[model(table = "draft_artist", hooks)]
 pub struct DraftArtist {
     #[key]
     pub id: u64,
@@ -55,10 +56,10 @@ pub struct DraftArtist {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "artist_submission_id")]
-    pub artist_edges: HasMany<SubmissionEdge>,
+    pub artist_changes: HasMany<SubmissionChange>,
 
     #[has_many(foreign_key = "member_submission_id")]
-    pub member_edges: HasMany<SubmissionEdge>,
+    pub member_changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Artist {
@@ -73,6 +74,31 @@ impl Nameable for Artist {
 
 impl Hooks for Artist {
     async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Artist>([self.id]).await?;
+
+        forget_subject::<Artist>(self.id).await?;
+
+        forget_targets::<SongStaff>(
+            SongStaff::query()
+                .filter(SongStaff::artist_id.eq(self.id) | SongStaff::member_id.eq(Some(self.id)))
+                .select_column(SongStaff::id),
+        )
+        .await?;
+
+        forget_targets::<ArtistMember>(
+            ArtistMember::query()
+                .filter(ArtistMember::artist_id.eq(self.id) | ArtistMember::member_id.eq(self.id))
+                .select_column(ArtistMember::id),
+        )
+        .await?;
+
+        forget_targets::<ThemeStaff>(
+            ThemeStaff::query()
+                .filter(ThemeStaff::artist_id.eq(self.id))
+                .select_column(ThemeStaff::id),
+        )
+        .await?;
+
         for model in Synonym::query().filter(Synonym::synonymable.is(self)).get().await? {
             model.delete().await?;
         }
@@ -84,6 +110,14 @@ impl Hooks for Artist {
         for model in Image::query().filter(Image::imageable.is(self)).get().await? {
             model.delete().await?;
         }
+
+        Ok(())
+    }
+}
+
+impl Hooks for DraftArtist {
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_draft::<DraftArtist>(self.id).await?;
 
         Ok(())
     }

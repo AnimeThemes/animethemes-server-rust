@@ -1,11 +1,12 @@
-use laravel::model::{HasMany, model};
+use laravel::model::{HasMany, Hooks, model};
 use laravel::time::Timestamp;
 
 use crate::models::Nameable;
-use crate::models::content::{SubmissionEdge, Theme};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{SubmissionChange, Theme};
 use crate::search::documents::ThemeGroupDocument;
 
-#[model(table = "groups", searchable(document = ThemeGroupDocument))]
+#[model(table = "groups", searchable(document = ThemeGroupDocument), hooks)]
 pub struct ThemeGroup {
     #[key]
     #[column("group_id")]
@@ -32,7 +33,7 @@ pub struct DraftThemeGroup {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "group_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for ThemeGroup {
@@ -42,5 +43,13 @@ impl Nameable for ThemeGroup {
 
     async fn get_name(&mut self) -> laravel::Result<String> {
         Ok(self.name.clone())
+    }
+}
+
+impl Hooks for ThemeGroup {
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<ThemeGroup>([self.id]).await?;
+
+        Ok(())
     }
 }

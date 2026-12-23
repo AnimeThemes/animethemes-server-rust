@@ -221,7 +221,7 @@ impl Me {
 
         let query = SubmissionModel::query()
             .filter(SubmissionModel::user_id.eq(self.id))
-            .filter(r#type.map(|v| SubmissionModel::r#type.eq(v)));
+            .filter(r#type.map(|v| v.condition()));
 
         let mut cursor_sorts = sort
             .as_deref()

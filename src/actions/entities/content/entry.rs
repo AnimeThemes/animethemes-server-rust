@@ -4,12 +4,12 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{change, comparison, submission};
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{
-    DraftEntry, DraftTheme, Entry, SubmissionComparison, SubmissionComparisonType, SubmissionEdge, Theme,
-};
+use crate::models::content::{DraftEntry, DraftTheme, Entry, SubmissionChange, Theme};
 use crate::policies::content::entry::EntryPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -21,7 +21,9 @@ pub struct SaveEntryInput {
 
     pub submission_id: Option<u64>,
 
-    pub comparison_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     #[validate(exists(Theme::id))]
     pub theme_id: Option<u64>,
@@ -60,7 +62,17 @@ impl SaveEntryAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<Entry>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(id: Option<u64>, input: SaveEntryInput, user: &User) -> Result<u64, AppError> {
@@ -68,7 +80,7 @@ impl SaveEntryAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::Entry).await?;
+        let existing = find_change::<Entry>(&submission, input.change_id).await?;
 
         let values = DraftEntry::create()
             .submission_id(submission.id)
@@ -83,12 +95,12 @@ impl SaveEntryAction {
             None => values.await?,
         };
 
-        comparison(
+        save_change::<Entry>(
             &submission,
             existing,
-            SubmissionComparisonType::Entry,
-            SubmissionComparison::create().theme_id(input.theme_id).entry_id(id),
-            SubmissionEdge::create()
+            id,
+            SubmissionChange::create()
+                .theme_id(input.theme_id)
                 .theme_submission_id(input.theme_submission_id)
                 .entry_submission_id(Some(draft.id)),
         )

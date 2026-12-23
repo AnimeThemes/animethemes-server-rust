@@ -3,7 +3,8 @@ use laravel::time::Timestamp;
 
 use crate::models::Nameable;
 use crate::models::content::anime_studios::AnimeStudioPivot;
-use crate::models::content::{Anime, Image, Resource, SubmissionEdge};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{Anime, AnimeStudio, Image, Resource, SubmissionChange};
 use crate::search::documents::StudioDocument;
 
 #[model(table = "studios", morph = "studio", hooks, searchable(document = StudioDocument))]
@@ -39,7 +40,7 @@ pub struct DraftStudio {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "studio_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Studio {
@@ -54,6 +55,15 @@ impl Nameable for Studio {
 
 impl Hooks for Studio {
     async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Studio>([self.id]).await?;
+
+        forget_targets::<AnimeStudio>(
+            AnimeStudio::query()
+                .filter(AnimeStudio::studio_id.eq(self.id))
+                .select_column(AnimeStudio::id),
+        )
+        .await?;
+
         for model in Resource::query().filter(Resource::resourceable.is(self)).get().await? {
             model.delete().await?;
         }

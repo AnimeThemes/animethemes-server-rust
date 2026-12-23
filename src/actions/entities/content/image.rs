@@ -12,16 +12,14 @@ use laravel_sortable::Sortable;
 use serde::{Deserialize, Serialize};
 
 use crate::AppError;
-use crate::actions::entities::content::submissions::{comparison, submission};
+use crate::actions::entities::content::submissions::{ensure_pending, save_change, submission};
 use crate::actions::storage::{MEGABYTE, TemporaryFile, dirname, invalid, join, put_file_to_disks};
 use crate::config::media::MediaConfig;
+use crate::enums::SubmissionChangeStatus;
 use crate::enums::content::ImageFacet;
 use crate::jobs::CreateSmallCoverJob;
 use crate::models::auth::User;
-use crate::models::content::{
-    Anime, Artist, DraftImage, Image, Studio, Submission, SubmissionComparison, SubmissionComparisonType,
-    SubmissionEdge,
-};
+use crate::models::content::{Anime, Artist, DraftImage, Image, Studio, Submission, SubmissionChange};
 use crate::policies::content::image::ImagePolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -226,9 +224,9 @@ impl UploadImageAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let existing = SubmissionComparison::query()
-            .filter(SubmissionComparison::submission_id.eq(submission.id))
-            .filter(SubmissionComparison::r#type.eq(SubmissionComparisonType::Image))
+        let existing = SubmissionChange::query()
+            .filter(SubmissionChange::submission_id.eq(submission.id))
+            .filter(SubmissionChange::target_type.eq(MorphType::of::<Image>()))
             .get()
             .await?;
 
@@ -238,7 +236,7 @@ impl UploadImageAction {
             )));
         }
 
-        let mut edge = SubmissionEdge::create();
+        let mut edge = SubmissionChange::create();
 
         edge = match input.entity {
             Some(ImageableType::Artist(id)) => edge.artist_id(Some(id)),
@@ -264,14 +262,7 @@ impl UploadImageAction {
                 .mimetype(Some(image.mimetype.to_owned()))
                 .await?;
 
-            comparison(
-                &submission,
-                None,
-                SubmissionComparisonType::Image,
-                SubmissionComparison::create(),
-                edge.image_submission_id(Some(draft.id)),
-            )
-            .await?;
+            save_change::<Image>(&submission, None, None, edge.image_submission_id(Some(draft.id))).await?;
 
             tx.commit().await?;
 
@@ -296,29 +287,24 @@ impl UploadImageAction {
 
         let tx = laravel::db::begin().await?;
 
-        let edge = SubmissionEdge::query()
-            .filter(SubmissionEdge::image_submission_id.eq(input.image_submission_id))
-            .with((SubmissionEdge::comparison, SubmissionEdge::image_submission))
+        let mut change = SubmissionChange::query()
+            .filter(SubmissionChange::image_submission_id.eq(input.image_submission_id))
+            .filter(SubmissionChange::target_type.eq(MorphType::of::<Image>()))
+            .with(SubmissionChange::image_submission)
             .first_or_fail()
             .await?;
 
-        let mut comparison = (*edge.comparison).clone();
-
         let submission = Submission::query()
-            .filter(Submission::id.eq(comparison.submission_id))
+            .filter(Submission::id.eq(change.submission_id))
             .lock_for_update()
             .first_or_fail()
             .await?;
 
         user.authorize(SubmissionPolicy::review, &submission).await?;
 
-        if comparison.image_id.is_some() {
-            return Err(AppError::ForbiddenWithMessage(
-                "This image has already been published.".into(),
-            ));
-        }
+        ensure_pending(change.status)?;
 
-        let mut draft = edge.image_submission.as_ref().cloned().ok_or(AppError::NotFound)?;
+        let mut draft = change.image_submission.as_ref().cloned().ok_or(AppError::NotFound)?;
 
         let source = draft.path.clone().ok_or(AppError::NotFound)?;
 
@@ -338,7 +324,11 @@ impl UploadImageAction {
 
         let image = Self::attach(input.entity, &path).await?;
 
-        comparison.update().image_id(Some(image.id)).await?;
+        change
+            .update()
+            .status(SubmissionChangeStatus::Accepted)
+            .target_id(Some(image.id))
+            .await?;
 
         tx.commit().await?;
 

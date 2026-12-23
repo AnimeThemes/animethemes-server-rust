@@ -4,9 +4,11 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::submission;
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::models::auth::User;
-use crate::models::content::{DraftThemeGroup, ThemeGroup};
+use crate::models::content::{DraftThemeGroup, SubmissionChange, ThemeGroup};
 use crate::policies::content::themegroup::ThemeGroupPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -18,7 +20,9 @@ pub struct SaveThemeGroupInput {
 
     pub submission_id: Option<u64>,
 
-    pub draft_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     #[validate(min_length(1), max_length(192))]
     pub name: Option<String>,
@@ -44,7 +48,17 @@ impl SaveThemeGroupAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<ThemeGroup>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
@@ -52,24 +66,25 @@ impl SaveThemeGroupAction {
 
         let submission = submission(input.submission_id, user).await?;
 
+        let existing = find_change::<ThemeGroup>(&submission, input.change_id).await?;
+
         let values = DraftThemeGroup::create()
             .submission_id(submission.id)
             .when_some(input.name, |b, v| b.name(Some(v)))
             .when_some(input.slug, |b, v| b.slug(Some(v)));
 
-        let draft = match input.draft_id {
-            Some(draft_id) => {
-                DraftThemeGroup::query()
-                    .filter(DraftThemeGroup::id.eq(draft_id))
-                    .filter(DraftThemeGroup::submission_id.eq(submission.id))
-                    .first()
-                    .await?
-                    .ok_or(AppError::NotFound)?;
-
-                DraftThemeGroup::update_or_create(DraftThemeGroup::id.eq(draft_id), values).await?
-            }
+        let draft = match existing.as_ref().and_then(|change| change.group_submission_id) {
+            Some(id) => DraftThemeGroup::update_or_create(DraftThemeGroup::id.eq(id), values).await?,
             None => values.await?,
         };
+
+        save_change::<ThemeGroup>(
+            &submission,
+            existing,
+            input.id,
+            SubmissionChange::create().group_submission_id(Some(draft.id)),
+        )
+        .await?;
 
         tx.commit().await?;
 

@@ -6,12 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{change, comparison, submission};
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{
-    Anime, Artist, DraftSynonym, SubmissionComparison, SubmissionComparisonType, SubmissionEdge, Synonym,
-};
+use crate::models::content::{Anime, Artist, DraftSynonym, SubmissionChange, Synonym};
 use crate::policies::content::synonym::SynonymPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -35,7 +35,9 @@ pub struct SaveSynonymInput {
 
     pub submission_id: Option<u64>,
 
-    pub comparison_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     pub entity: Option<SynonymableType>,
 
@@ -65,7 +67,17 @@ impl SaveSynonymAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<Synonym>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(id: Option<u64>, input: SaveSynonymInput, user: &User) -> Result<u64, AppError> {
@@ -73,7 +85,7 @@ impl SaveSynonymAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::Synonym).await?;
+        let existing = find_change::<Synonym>(&submission, input.change_id).await?;
 
         let current = match id {
             Some(id) => Some(Synonym::find_or_fail(id).await?),
@@ -89,9 +101,9 @@ impl SaveSynonymAction {
         });
 
         let edge = match input.entity.or(owner) {
-            Some(SynonymableType::Anime(_id)) => SubmissionEdge::create(),
-            Some(SynonymableType::Artist(id)) => SubmissionEdge::create().artist_id(Some(id)),
-            None => SubmissionEdge::create(),
+            Some(SynonymableType::Anime(_id)) => SubmissionChange::create(),
+            Some(SynonymableType::Artist(id)) => SubmissionChange::create().artist_id(Some(id)),
+            None => SubmissionChange::create(),
         };
 
         let edge = match input.submission_entity {
@@ -110,14 +122,7 @@ impl SaveSynonymAction {
             None => values.await?,
         };
 
-        comparison(
-            &submission,
-            existing,
-            SubmissionComparisonType::Synonym,
-            SubmissionComparison::create().synonym_id(id),
-            edge.synonym_submission_id(Some(draft.id)),
-        )
-        .await?;
+        save_change::<Synonym>(&submission, existing, id, edge.synonym_submission_id(Some(draft.id))).await?;
 
         tx.commit().await?;
 

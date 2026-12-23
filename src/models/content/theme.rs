@@ -4,7 +4,8 @@ use laravel::time::Timestamp;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::ThemeType;
 use crate::models::Nameable;
-use crate::models::content::{Anime, Entry, Resource, Song, SubmissionEdge, ThemeGroup};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{Anime, Entry, Resource, Song, SubmissionChange, ThemeGroup, ThemeStaff};
 use crate::search::documents::ThemeDocument;
 
 #[model(table = "themes", hooks, searchable(document = ThemeDocument))]
@@ -48,7 +49,7 @@ pub struct DraftTheme {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "theme_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Theme {
@@ -80,6 +81,22 @@ impl Nameable for Theme {
 
 impl Hooks for Theme {
     async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Theme>([self.id]).await?;
+
+        forget_targets::<Entry>(
+            Entry::query()
+                .filter(Entry::theme_id.eq(self.id))
+                .select_column(Entry::id),
+        )
+        .await?;
+
+        forget_targets::<ThemeStaff>(
+            ThemeStaff::query()
+                .filter(ThemeStaff::theme_id.eq(self.id))
+                .select_column(ThemeStaff::id),
+        )
+        .await?;
+
         for model in Resource::query()
             .has_where(Resource::resourceable.of::<Entry>(), Entry::theme_id.eq(self.id))
             .get()

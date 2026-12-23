@@ -2,15 +2,19 @@ use async_graphql::InputObject;
 use laravel::auth::Authorizable;
 use laravel::db::Json;
 use laravel::feature;
+use laravel::model::MorphType;
 use laravel::validation::Validate;
 use serde::Deserialize;
 
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{merge_changed_fields, submission};
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, ensure_pending, find_change, is_root, merge_changed_fields, save_change,
+    submission,
+};
 use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{Artist, DraftArtist, DraftArtistCreate, Submission};
+use crate::models::content::{Artist, DraftArtist, DraftArtistCreate, Submission, SubmissionChange};
 use crate::policies::content::artist::ArtistPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 use crate::{AppError, features};
@@ -31,7 +35,9 @@ pub struct SaveArtistInput {
     #[validate(min_length(1), max_length(5000))]
     pub submission_sources: Option<String>,
     pub submission_id: Option<u64>,
-    pub draft_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
     #[validate(max_length(5000))]
     pub moderator_notes: Sometimes<Option<String>>,
     pub moderator_id: Sometimes<Option<u64>>,
@@ -73,7 +79,17 @@ impl SaveArtistAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<Artist>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     fn draft(submission_id: u64, input: &mut SaveArtistInput) -> DraftArtistCreate {
@@ -114,21 +130,36 @@ impl SaveArtistAction {
         Artist::find_or_fail(id).await?;
 
         let changed_fields = Self::changed_fields(&input);
+        let has_root = !changed_fields.is_empty();
 
         let tx = laravel::db::begin().await?;
 
         let mut submission = Submission::create()
-            .r#type(SubmissionType::Artist)
-            .artist_id(Some(id))
+            .subject_type(Some(MorphType::of::<Artist>()))
+            .subject_id(Some(id))
             .changed_fields(Some(Json(changed_fields)))
             .user_id(Some(user.id))
             .sources(input.submission_sources.take().unwrap_or_default())
             .status(SubmissionStatus::Pending)
             .await?;
 
-        let draft = Self::draft(submission.id, &mut input).await?;
+        if has_root {
+            let draft = Self::draft(submission.id, &mut input).await?;
 
-        submission.update().artist_submission_id(Some(draft.id)).await?;
+            submission
+                .update()
+                .draft_type(Some(MorphType::of::<DraftArtist>()))
+                .draft_id(Some(draft.id))
+                .await?;
+
+            save_change::<Artist>(
+                &submission,
+                None,
+                Some(id),
+                SubmissionChange::create().artist_submission_id(Some(draft.id)),
+            )
+            .await?;
+        }
 
         tx.commit().await?;
 
@@ -148,23 +179,51 @@ impl SaveArtistAction {
             if !changed_fields.is_empty() {
                 let values = Self::draft(submission.id, &mut input);
 
-                let draft = match input.draft_id {
-                    Some(draft_id) => {
-                        DraftArtist::query()
-                            .filter(DraftArtist::id.eq(draft_id))
-                            .filter(DraftArtist::submission_id.eq(submission.id))
-                            .first()
-                            .await?
-                            .ok_or(AppError::NotFound)?;
+                let root_edit =
+                    input.change_id.is_none() && input.id.is_some() && input.id == submission.subject_of::<Artist>();
 
-                        DraftArtist::update_or_create(DraftArtist::id.eq(draft_id), values).await?
+                let existing = match submission.draft_of::<DraftArtist>().filter(|_| root_edit) {
+                    Some(draft) => {
+                        let change = SubmissionChange::query()
+                            .filter(SubmissionChange::submission_id.eq(submission.id))
+                            .filter(SubmissionChange::artist_submission_id.eq(draft))
+                            .first_or_fail()
+                            .await?;
+
+                        ensure_pending(change.status)?;
+
+                        Some(change)
                     }
+                    None if root_edit => None,
+                    None => find_change::<Artist>(&submission, input.change_id).await?,
+                };
+
+                let root = root_edit || existing.as_ref().is_some_and(|change| is_root(&submission, change));
+
+                if root {
+                    fields = Some(merge_changed_fields(&submission, changed_fields));
+                }
+
+                let draft = match existing.as_ref().and_then(|change| change.artist_submission_id) {
+                    Some(id) => DraftArtist::update_or_create(DraftArtist::id.eq(id), values).await?,
                     None => values.await?,
                 };
 
-                if Some(draft.id) == submission.artist_submission_id {
-                    fields = Some(merge_changed_fields(&submission, changed_fields));
+                if root && submission.draft_id.is_none() {
+                    submission
+                        .update()
+                        .draft_type(Some(MorphType::of::<DraftArtist>()))
+                        .draft_id(Some(draft.id))
+                        .await?;
                 }
+
+                save_change::<Artist>(
+                    &submission,
+                    existing,
+                    input.id,
+                    SubmissionChange::create().artist_submission_id(Some(draft.id)),
+                )
+                .await?;
 
                 saved = draft.id;
             }
@@ -179,7 +238,7 @@ impl SaveArtistAction {
         if input.status.is_some() || !input.moderator_id.0.is_missing() || !input.moderator_notes.0.is_missing() {
             let mut submission = Submission::query()
                 .filter(Submission::id.eq(submission_id))
-                .filter(Submission::r#type.eq(SubmissionType::Artist))
+                .filter(SubmissionType::Artist.condition())
                 .lock_for_update()
                 .first_or_fail()
                 .await?;

@@ -6,14 +6,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{change, comparison, submission};
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::enums::content::ResourceSite;
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{
-    Anime, Artist, DraftResource, Entry, Resource, Song, Studio, SubmissionComparison, SubmissionComparisonType,
-    SubmissionEdge,
-};
+use crate::models::content::{Anime, Artist, DraftResource, Entry, Resource, Song, Studio, SubmissionChange};
 use crate::policies::content::resource::ResourcePolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -41,7 +40,9 @@ pub struct SaveResourceInput {
 
     pub submission_id: Option<u64>,
 
-    pub comparison_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     pub entity: Option<ResourceableType>,
 
@@ -74,7 +75,17 @@ impl SaveResourceAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<Resource>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(id: Option<u64>, input: SaveResourceInput, user: &User) -> Result<u64, AppError> {
@@ -82,7 +93,7 @@ impl SaveResourceAction {
 
         let submission = submission(input.submission_id, user).await?;
 
-        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::Resource).await?;
+        let existing = find_change::<Resource>(&submission, input.change_id).await?;
 
         let current = match id {
             Some(id) => Some(Resource::find_or_fail(id).await?),
@@ -112,7 +123,7 @@ impl SaveResourceAction {
             _ => None,
         };
 
-        let mut edge = SubmissionEdge::create();
+        let mut edge = SubmissionChange::create();
 
         edge = match entity {
             Some(ResourceableType::Anime(_id)) => edge,
@@ -144,12 +155,11 @@ impl SaveResourceAction {
             None => values.await?,
         };
 
-        comparison(
+        save_change::<Resource>(
             &submission,
             existing,
-            SubmissionComparisonType::Resource,
-            SubmissionComparison::create().resource_id(id).entry_id(entry_id),
-            edge.resource_submission_id(Some(draft.id)),
+            id,
+            edge.entry_id(entry_id).resource_submission_id(Some(draft.id)),
         )
         .await?;
 

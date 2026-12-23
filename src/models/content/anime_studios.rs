@@ -1,9 +1,10 @@
-use laravel::model::{BelongsTo, join_row, model};
+use laravel::model::{BelongsTo, Hooks, join_row, model};
 use laravel::time::Timestamp;
 
+use crate::models::content::submissions::forget_targets;
 use crate::models::content::{Anime, Studio};
 
-#[model(table = "anime_studio")]
+#[model(table = "anime_studio", hooks)]
 pub struct AnimeStudio {
     #[key]
     pub id: u64,
@@ -29,4 +30,12 @@ pub struct AnimeStudioPivot {
     pub created_at: Timestamp,
     #[default]
     pub updated_at: Timestamp,
+}
+
+impl Hooks for AnimeStudio {
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<AnimeStudio>([self.id]).await?;
+
+        Ok(())
+    }
 }

@@ -2,16 +2,19 @@ use async_graphql::InputObject;
 use laravel::auth::Authorizable;
 use laravel::db::Json;
 use laravel::feature;
+use laravel::model::MorphType;
 use laravel::validation::{Sometimes as LaravelSometimes, Validate};
 use serde::Deserialize;
 
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{merge_changed_fields, submission};
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, ensure_pending, merge_changed_fields, save_change, submission,
+};
 use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{Anime, DraftAnime, DraftAnimeCreate, Submission};
+use crate::models::content::{Anime, DraftAnime, DraftAnimeCreate, Submission, SubmissionChange};
 use crate::policies::content::anime::AnimePolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 use crate::{AppError, features};
@@ -44,6 +47,7 @@ pub struct SaveAnimeInput {
     #[validate(min_length(1), max_length(5000))]
     pub submission_sources: Option<String>,
     pub submission_id: Option<u64>,
+    pub review: Option<SubmissionReviewInput>,
     #[validate(min_length(1), max_length(5000))]
     pub moderator_notes: Sometimes<Option<String>>,
     pub moderator_id: Sometimes<Option<u64>>,
@@ -88,7 +92,17 @@ impl SaveAnimeAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<Anime>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     fn changed_fields(input: &SaveAnimeInput) -> Vec<String> {
@@ -138,25 +152,60 @@ impl SaveAnimeAction {
         user.authorize(SubmissionPolicy::create, ()).await?;
 
         let changed_fields = Self::changed_fields(&input);
+        let has_root = id.is_none() || !changed_fields.is_empty();
 
         let tx = laravel::db::begin().await?;
 
         let mut submission = Submission::create()
-            .anime_id(id)
-            .r#type(SubmissionType::Anime)
+            .subject_type(id.map(|_| MorphType::of::<Anime>()))
+            .subject_id(id)
             .changed_fields(Some(Json(changed_fields)))
             .user_id(Some(user.id))
             .sources(input.submission_sources.take().unwrap_or_default())
             .status(SubmissionStatus::Pending)
             .await?;
 
-        let draft = Self::draft(submission.id, &mut input).await?;
-
-        submission.update().anime_submission_id(Some(draft.id)).await?;
+        if has_root {
+            Self::save_root(&mut submission, &mut input).await?;
+        }
 
         tx.commit().await?;
 
         Ok(submission.id)
+    }
+
+    async fn save_root(submission: &mut Submission, input: &mut SaveAnimeInput) -> Result<(), AppError> {
+        match submission.draft_of::<DraftAnime>() {
+            Some(draft_id) => {
+                let change = SubmissionChange::query()
+                    .filter(SubmissionChange::anime_submission_id.eq(draft_id))
+                    .first_or_fail()
+                    .await?;
+
+                ensure_pending(change.status)?;
+
+                DraftAnime::update_or_create(DraftAnime::id.eq(draft_id), Self::draft(submission.id, input)).await?;
+            }
+            None => {
+                let draft = Self::draft(submission.id, input).await?;
+
+                submission
+                    .update()
+                    .draft_type(Some(MorphType::of::<DraftAnime>()))
+                    .draft_id(Some(draft.id))
+                    .await?;
+
+                save_change::<Anime>(
+                    submission,
+                    None,
+                    submission.subject_of::<Anime>(),
+                    SubmissionChange::create().anime_submission_id(Some(draft.id)),
+                )
+                .await?;
+            }
+        }
+
+        Ok(())
     }
 
     async fn update_submission(submission_id: u64, mut input: SaveAnimeInput, user: &User) -> Result<u64, AppError> {
@@ -167,12 +216,9 @@ impl SaveAnimeAction {
         if !changed_fields.is_empty() || input.submission_sources.is_some() {
             let mut submission = submission(Some(submission_id), user).await?;
 
-            let draft_id = submission
-                .anime_submission_id
-                .filter(|_| submission.r#type == SubmissionType::Anime)
-                .ok_or(AppError::NotFound)?;
-
-            DraftAnime::update_or_create(DraftAnime::id.eq(draft_id), Self::draft(submission.id, &mut input)).await?;
+            if !changed_fields.is_empty() {
+                Self::save_root(&mut submission, &mut input).await?;
+            }
 
             let fields = merge_changed_fields(&submission, changed_fields);
 
@@ -190,7 +236,7 @@ impl SaveAnimeAction {
         {
             let mut submission = Submission::query()
                 .filter(Submission::id.eq(submission_id))
-                .filter(Submission::r#type.eq(SubmissionType::Anime))
+                .filter(SubmissionType::Anime.condition())
                 .lock_for_update()
                 .first_or_fail()
                 .await?;
@@ -202,7 +248,9 @@ impl SaveAnimeAction {
                 .when_some(input.status, |b, v| {
                     b.status(v).finished_at(v.is_finished().then(laravel::now))
                 })
-                .when_some(input.id, |b, v| b.anime_id(v))
+                .when_some(input.id, |b, v| {
+                    b.subject_type(Some(MorphType::of::<Anime>())).subject_id(Some(v))
+                })
                 .when_defined(input.moderator_id, |b, v| b.moderator_id(v))
                 .when_defined(input.moderator_notes, |b, v| b.moderator_notes(v))
                 .await?;

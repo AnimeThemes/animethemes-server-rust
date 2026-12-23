@@ -5,7 +5,10 @@ use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::models::Nameable;
 use crate::models::content::anime_series::AnimeSeriesPivot;
 use crate::models::content::anime_studios::AnimeStudioPivot;
-use crate::models::content::{Entry, Image, Resource, Series, Studio, Synonym, Theme};
+use crate::models::content::submissions::{forget_draft, forget_subject, forget_targets};
+use crate::models::content::{
+    AnimeSeries, AnimeStudio, Entry, Image, Resource, Series, Studio, SubmissionChange, Synonym, Theme, ThemeStaff,
+};
 use crate::search::documents::AnimeDocument;
 
 #[model(table = "anime", morph = "anime", hooks, searchable(document = AnimeDocument))]
@@ -46,7 +49,7 @@ pub struct Anime {
     pub studios: BelongsToMany<Studio, AnimeStudioPivot>,
 }
 
-#[model(table = "draft_anime")]
+#[model(table = "draft_anime", hooks)]
 pub struct DraftAnime {
     #[key]
     pub id: u64,
@@ -61,6 +64,9 @@ pub struct DraftAnime {
     pub year: Option<i32>,
     #[default]
     pub created_at: Timestamp,
+
+    #[has_many(foreign_key = "anime_submission_id")]
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Anime {
@@ -75,6 +81,45 @@ impl Nameable for Anime {
 
 impl Hooks for Anime {
     async fn deleting(&self) -> laravel::Result<()> {
+        forget_subject::<Anime>(self.id).await?;
+
+        forget_targets::<Anime>([self.id]).await?;
+
+        forget_targets::<Theme>(
+            Theme::query()
+                .filter(Theme::anime_id.eq(self.id))
+                .select_column(Theme::id),
+        )
+        .await?;
+
+        forget_targets::<Entry>(
+            Entry::query()
+                .filter(Entry::theme.exists_where(Theme::anime_id.eq(self.id)))
+                .select_column(Entry::id),
+        )
+        .await?;
+
+        forget_targets::<ThemeStaff>(
+            ThemeStaff::query()
+                .filter(ThemeStaff::theme.exists_where(Theme::anime_id.eq(self.id)))
+                .select_column(ThemeStaff::id),
+        )
+        .await?;
+
+        forget_targets::<AnimeSeries>(
+            AnimeSeries::query()
+                .filter(AnimeSeries::anime_id.eq(self.id))
+                .select_column(AnimeSeries::id),
+        )
+        .await?;
+
+        forget_targets::<AnimeStudio>(
+            AnimeStudio::query()
+                .filter(AnimeStudio::anime_id.eq(self.id))
+                .select_column(AnimeStudio::id),
+        )
+        .await?;
+
         for model in Synonym::query().filter(Synonym::synonymable.is(self)).get().await? {
             model.delete().await?;
         }
@@ -97,6 +142,14 @@ impl Hooks for Anime {
         for model in Image::query().filter(Image::imageable.is(self)).get().await? {
             model.delete().await?;
         }
+
+        Ok(())
+    }
+}
+
+impl Hooks for DraftAnime {
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_draft::<DraftAnime>(self.id).await?;
 
         Ok(())
     }

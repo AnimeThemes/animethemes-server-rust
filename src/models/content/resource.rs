@@ -1,9 +1,10 @@
-use laravel::model::{HasMany, MorphTo, MorphType, model, morph};
+use laravel::model::{HasMany, Hooks, MorphTo, MorphType, model, morph};
 use laravel::time::Timestamp;
 
 use crate::enums::content::ResourceSite;
 use crate::models::Nameable;
-use crate::models::content::{Anime, Artist, Entry, Song, Studio, SubmissionEdge};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{Anime, Artist, Entry, Song, Studio, SubmissionChange};
 
 #[morph]
 pub enum ResourceableType {
@@ -14,7 +15,7 @@ pub enum ResourceableType {
     Studio(Studio),
 }
 
-#[model(table = "resources")]
+#[model(table = "resources", hooks)]
 pub struct Resource {
     #[key]
     #[column("resource_id")]
@@ -47,7 +48,7 @@ pub struct DraftResource {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "resource_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Resource {
@@ -79,5 +80,13 @@ impl Nameable for ResourceableType {
             Self::Song(model) => model.get_name().await,
             Self::Studio(model) => model.get_name().await,
         }
+    }
+}
+
+impl Hooks for Resource {
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Resource>([self.id]).await?;
+
+        Ok(())
     }
 }

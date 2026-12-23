@@ -1,8 +1,9 @@
 use async_graphql::{ComplexObject, Context, Object, Result, SimpleObject};
 use laravel::auth::{Auth, Authorizable};
+use laravel::model::{Model, MorphType, Variant};
 use laravel::time::Timestamp;
 
-use crate::enums::{SubmissionStatus, SubmissionType};
+use crate::enums::{SubmissionChangeStatus, SubmissionStatus, SubmissionType};
 use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
 use crate::graphql::loaders::content::global::animeseries::AnimeSeriesModelLoader;
 use crate::graphql::loaders::content::global::animestudio::AnimeStudioModelLoader;
@@ -18,9 +19,7 @@ use crate::graphql::loaders::content::global::synonym::{DraftSynonymLoader, Syno
 use crate::graphql::loaders::content::global::theme::{DraftThemeLoader, ThemeLoader, ThemeStaffModelLoader};
 use crate::graphql::loaders::content::global::themegroup::{DraftThemeGroupLoader, ThemeGroupLoader};
 use crate::graphql::loaders::content::global::user::UserLoader;
-use crate::graphql::loaders::content::submissions::{
-    SubmissionComparisonLoader, SubmissionComparisonLoaderKey, SubmissionEdgeLoader,
-};
+use crate::graphql::loaders::content::submissions::{SubmissionChangeLoader, SubmissionChangeLoaderKey};
 use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::auth::user::User;
 use crate::graphql::types::content::anime::{Anime, DraftAnime};
@@ -32,7 +31,7 @@ use crate::graphql::types::content::entry::{DraftEntry, Entry};
 use crate::graphql::types::content::image::{DraftImage, Image};
 use crate::graphql::types::content::resource::{DraftExternalResource, ExternalResource};
 use crate::graphql::types::content::series::{DraftSeries, Series};
-use crate::graphql::types::content::song::Song;
+use crate::graphql::types::content::song::{DraftSong, Song};
 use crate::graphql::types::content::song_staff::SongStaff;
 use crate::graphql::types::content::studio::{DraftStudio, Studio};
 use crate::graphql::types::content::synonym::{DraftSynonym, Synonym};
@@ -42,8 +41,12 @@ use crate::graphql::types::content::themegroup::{DraftThemeGroup, ThemeGroup};
 use crate::graphql::utils::{format_datetime, format_option_datetime};
 use crate::models::auth::User as UserModel;
 use crate::models::content::{
-    Submission as SubmissionModel, SubmissionComparison as SubmissionComparisonModel, SubmissionComparisonType,
-    SubmissionEdge as SubmissionEdgeModel,
+    Anime as AnimeModel, AnimeSeries as AnimeSeriesModel, AnimeStudio as AnimeStudioModel, Artist as ArtistModel,
+    ArtistMember as ArtistMemberModel, ChangeTarget, DraftAnime as DraftAnimeModel, DraftArtist as DraftArtistModel,
+    Entry as EntryModel, Image as ImageModel, Resource as ResourceModel, Series as SeriesModel, Song as SongModel,
+    SongStaff as SongStaffModel, Studio as StudioModel, Submission as SubmissionModel,
+    SubmissionChange as SubmissionChangeModel, Synonym as SynonymModel, Theme as ThemeModel,
+    ThemeGroup as ThemeGroupModel, ThemeStaff as ThemeStaffModel,
 };
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -70,8 +73,8 @@ pub struct Submission {
     #[graphql(skip)]
     pub artist_submission_id: Option<u64>,
 
-    /// What the submission targets
-    pub r#type: SubmissionType,
+    #[graphql(skip)]
+    pub kind: Option<SubmissionType>,
 
     /// The sources to support the submission
     pub sources: String,
@@ -91,6 +94,11 @@ pub struct Submission {
 
 #[ComplexObject]
 impl Submission {
+    /// What the submission targets
+    async fn r#type(&self) -> Result<SubmissionType> {
+        Ok(self.kind.ok_or("The submission has no draft")?)
+    }
+
     /// The date that the resource was created
     async fn created_at(&self, #[graphql(default = "%Y-%m-%d %H:%M:%S")] format: String) -> Result<String> {
         format_datetime(&self.created_at, &format)
@@ -142,17 +150,6 @@ impl Submission {
         Ok(loader.load_one(anime_id).await?.map(Into::into))
     }
 
-    /// The requested changes to the anime
-    async fn anime_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftAnime>> {
-        let Some(anime_submission_id) = self.anime_submission_id else {
-            return Ok(None);
-        };
-
-        let loader = ctx.data_unchecked::<SharedDataLoader<DraftAnimeLoader>>();
-
-        Ok(loader.load_one(anime_submission_id).await?.map(Into::into))
-    }
-
     /// The artist who is pending a submission
     async fn artist(&self, ctx: &Context<'_>) -> Result<Option<Artist>> {
         let Some(artist_id) = self.artist_id else {
@@ -164,257 +161,289 @@ impl Submission {
         Ok(loader.load_one(artist_id).await?.map(Into::into))
     }
 
-    /// The requested changes to the artist
-    async fn artist_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftArtist>> {
-        let Some(artist_submission_id) = self.artist_submission_id else {
+    async fn synonyms(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<SynonymModel>(ctx).await
+    }
+
+    async fn resources(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<ResourceModel>(ctx).await
+    }
+
+    async fn themes(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<ThemeModel>(ctx).await
+    }
+
+    async fn entries(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<EntryModel>(ctx).await
+    }
+
+    async fn song_staffs(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<SongStaffModel>(ctx).await
+    }
+
+    async fn anime_series(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<AnimeSeriesModel>(ctx).await
+    }
+
+    async fn artist_members(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<ArtistMemberModel>(ctx).await
+    }
+
+    async fn theme_staffs(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<ThemeStaffModel>(ctx).await
+    }
+
+    async fn images(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<ImageModel>(ctx).await
+    }
+
+    async fn anime_studios(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<AnimeStudioModel>(ctx).await
+    }
+
+    async fn songs(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<SongModel>(ctx).await
+    }
+
+    async fn artists(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        let changes = self.changes::<ArtistModel>(ctx).await?;
+
+        Ok(changes
+            .into_iter()
+            .filter(|change| {
+                self.artist_submission_id.is_none() || change.0.artist_submission_id != self.artist_submission_id
+            })
+            .collect())
+    }
+
+    /// The change to the anime or artist of the submission
+    async fn root_change(&self, ctx: &Context<'_>) -> Result<Option<SubmissionChange>> {
+        let change = match (self.anime_submission_id, self.artist_submission_id) {
+            (Some(draft), _) => self
+                .changes::<AnimeModel>(ctx)
+                .await?
+                .into_iter()
+                .find(|change| change.0.anime_submission_id == Some(draft)),
+            (_, Some(draft)) => self
+                .changes::<ArtistModel>(ctx)
+                .await?
+                .into_iter()
+                .find(|change| change.0.artist_submission_id == Some(draft)),
+            _ => None,
+        };
+
+        Ok(change)
+    }
+
+    async fn groups(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<ThemeGroupModel>(ctx).await
+    }
+
+    async fn series(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<SeriesModel>(ctx).await
+    }
+
+    async fn studios(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>> {
+        self.changes::<StudioModel>(ctx).await
+    }
+}
+
+impl Submission {
+    async fn changes<M: Model>(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionChange>>
+    where
+        ChangeTarget: Variant<M>,
+    {
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionChangeLoader>>();
+
+        let models = loader
+            .load_one(SubmissionChangeLoaderKey {
+                key: self.id,
+                target_type: MorphType::of::<M>(),
+            })
+            .await?
+            .unwrap_or_default();
+
+        Ok(models.into_iter().map(SubmissionChange::from).collect())
+    }
+}
+
+pub struct SubmissionChange(SubmissionChangeModel);
+
+impl SubmissionChange {
+    async fn draft_change<M: Model>(
+        &self,
+        ctx: &Context<'_>,
+        draft: Option<u64>,
+        of: impl Fn(&SubmissionChangeModel) -> Option<u64>,
+    ) -> Result<Option<SubmissionChange>>
+    where
+        ChangeTarget: Variant<M>,
+    {
+        let Some(draft) = draft.filter(|_| !self.0.target_type.is::<M>()) else {
             return Ok(None);
         };
 
-        let loader = ctx.data_unchecked::<SharedDataLoader<DraftArtistLoader>>();
+        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionChangeLoader>>();
 
-        Ok(loader.load_one(artist_submission_id).await?.map(Into::into))
-    }
-
-    async fn synonyms(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::Synonym,
+        let changes = loader
+            .load_one(SubmissionChangeLoaderKey {
+                key: self.0.submission_id,
+                target_type: MorphType::of::<M>(),
             })
             .await?
             .unwrap_or_default();
 
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn resources(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::Resource,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn themes(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::Theme,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn entries(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::Entry,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn song_staffs(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::SongStaff,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn series(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::AnimeSeries,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn artist_members(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::ArtistMember,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn theme_staffs(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::ThemeStaff,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn images(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::Image,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
-    }
-
-    async fn studios(&self, ctx: &Context<'_>) -> Result<Vec<SubmissionComparison>> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionComparisonLoader>>();
-
-        let models = loader
-            .load_one(SubmissionComparisonLoaderKey {
-                key: self.id,
-                r#type: SubmissionComparisonType::AnimeStudio,
-            })
-            .await?
-            .unwrap_or_default();
-
-        Ok(models.into_iter().map(SubmissionComparison::from).collect())
+        Ok(changes
+            .into_iter()
+            .find(|change| of(change) == Some(draft))
+            .map(SubmissionChange))
     }
 }
 
-/// Snapshot of the database
-pub struct SubmissionComparison {
-    pub id: u64,
-    anime_series_id: Option<u64>,
-    anime_studio_id: Option<u64>,
-    theme_id: Option<u64>,
-    entry_id: Option<u64>,
-    resource_id: Option<u64>,
-    synonym_id: Option<u64>,
-    song_staff_id: Option<u64>,
-    image_id: Option<u64>,
-    artist_member_id: Option<u64>,
-    theme_staff_id: Option<u64>,
-}
-
+/// A change requested by the submission
 #[Object]
-impl SubmissionComparison {
+impl SubmissionChange {
     async fn id(&self) -> u64 {
-        self.id
+        self.0.id
     }
 
-    /// The requested changes to the snapshot
-    async fn submission(&self, ctx: &Context<'_>) -> Result<SubmissionEdge> {
-        let loader = ctx.data_unchecked::<SharedDataLoader<SubmissionEdgeLoader>>();
+    /// The review status of the change
+    async fn status(&self) -> SubmissionChangeStatus {
+        self.0.status
+    }
 
-        let model = loader.load_one(self.id).await?.ok_or("Submission edge not found")?;
+    /// The change this one belongs to
+    async fn parent_id(&self) -> Option<u64> {
+        self.0.parent_id
+    }
 
-        Ok(model.into())
+    /// The change of the requested song
+    async fn song_change(&self, ctx: &Context<'_>) -> Result<Option<SubmissionChange>> {
+        self.draft_change::<SongModel>(ctx, self.0.song_submission_id, |change| change.song_submission_id)
+            .await
+    }
+
+    /// The change of the requested group
+    async fn group_change(&self, ctx: &Context<'_>) -> Result<Option<SubmissionChange>> {
+        self.draft_change::<ThemeGroupModel>(ctx, self.0.group_submission_id, |change| change.group_submission_id)
+            .await
+    }
+
+    /// The change of the requested artist
+    async fn artist_change(&self, ctx: &Context<'_>) -> Result<Option<SubmissionChange>> {
+        self.draft_change::<ArtistModel>(ctx, self.0.artist_submission_id, |change| change.artist_submission_id)
+            .await
+    }
+
+    /// The change of the requested member
+    async fn member_change(&self, ctx: &Context<'_>) -> Result<Option<SubmissionChange>> {
+        self.draft_change::<ArtistModel>(ctx, self.0.member_submission_id, |change| change.artist_submission_id)
+            .await
+    }
+
+    /// The change of the requested series
+    async fn series_change(&self, ctx: &Context<'_>) -> Result<Option<SubmissionChange>> {
+        self.draft_change::<SeriesModel>(ctx, self.0.series_submission_id, |change| change.series_submission_id)
+            .await
+    }
+
+    /// The change of the requested studio
+    async fn studio_change(&self, ctx: &Context<'_>) -> Result<Option<SubmissionChange>> {
+        self.draft_change::<StudioModel>(ctx, self.0.studio_submission_id, |change| change.studio_submission_id)
+            .await
+    }
+
+    /// The anime of the change
+    async fn anime(&self, ctx: &Context<'_>) -> Result<Option<Anime>> {
+        let Some(id) = self.0.target_of::<AnimeModel>() else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<AnimeLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
+    }
+
+    /// The requested anime
+    async fn anime_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftAnime>> {
+        let Some(id) = self.0.anime_submission_id else {
+            return Ok(None);
+        };
+
+        let loader = ctx.data_unchecked::<SharedDataLoader<DraftAnimeLoader>>();
+
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The anime series pivot pending an update
     async fn anime_series(&self, ctx: &Context<'_>) -> Result<Option<AnimeSeries>> {
-        let Some(anime_series_id) = self.anime_series_id else {
+        let Some(id) = self.0.target_of::<AnimeSeriesModel>() else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<AnimeSeriesModelLoader>>();
 
-        Ok(loader.load_one(anime_series_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The anime studio pivot pending an update
     async fn anime_studio(&self, ctx: &Context<'_>) -> Result<Option<AnimeStudio>> {
-        let Some(anime_studio_id) = self.anime_studio_id else {
+        let Some(id) = self.0.target_of::<AnimeStudioModel>() else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<AnimeStudioModelLoader>>();
 
-        Ok(loader.load_one(anime_studio_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The theme pending an update
     async fn theme(&self, ctx: &Context<'_>) -> Result<Option<Theme>> {
-        let Some(theme_id) = self.theme_id else {
+        let Some(id) = self.0.target_of::<ThemeModel>().or(self.0.theme_id) else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<ThemeLoader>>();
 
-        Ok(loader.load_one(theme_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The entry pending an update
     async fn entry(&self, ctx: &Context<'_>) -> Result<Option<Entry>> {
-        let Some(entry_id) = self.entry_id else {
+        let Some(id) = self.0.target_of::<EntryModel>().or(self.0.entry_id) else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<EntryLoader>>();
 
-        Ok(loader.load_one(entry_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The resource pending an update
     async fn resource(&self, ctx: &Context<'_>) -> Result<Option<ExternalResource>> {
-        let Some(resource_id) = self.resource_id else {
+        let Some(id) = self.0.target_of::<ResourceModel>() else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<ResourceLoader>>();
 
-        Ok(loader.load_one(resource_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The synonym pending an update
     async fn synonym(&self, ctx: &Context<'_>) -> Result<Option<Synonym>> {
-        let Some(synonym_id) = self.synonym_id else {
+        let Some(id) = self.0.target_of::<SynonymModel>() else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<SynonymLoader>>();
 
-        Ok(loader.load_one(synonym_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The artist member pending an update
     async fn artist_member(&self, ctx: &Context<'_>) -> Result<Option<ArtistMember>> {
-        let Some(id) = self.artist_member_id else {
+        let Some(id) = self.0.target_of::<ArtistMemberModel>() else {
             return Ok(None);
         };
 
@@ -425,7 +454,7 @@ impl SubmissionComparison {
 
     /// The theme staff pending an update
     async fn theme_staff(&self, ctx: &Context<'_>) -> Result<Option<ThemeStaff>> {
-        let Some(id) = self.theme_staff_id else {
+        let Some(id) = self.0.target_of::<ThemeStaffModel>() else {
             return Ok(None);
         };
 
@@ -436,110 +465,86 @@ impl SubmissionComparison {
 
     /// The image pending an update
     async fn image(&self, ctx: &Context<'_>) -> Result<Option<Image>> {
-        let Some(image_id) = self.image_id else {
+        let Some(id) = self.0.target_of::<ImageModel>() else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<ImageLoader>>();
 
-        Ok(loader.load_one(image_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The song staff pending an update
     async fn song_staff(&self, ctx: &Context<'_>) -> Result<Option<SongStaff>> {
-        let Some(song_staff_id) = self.song_staff_id else {
+        let Some(id) = self.0.target_of::<SongStaffModel>() else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<SongStaffLoader>>();
 
-        Ok(loader.load_one(song_staff_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
-}
-
-/// The proposed fields to update or a new draft
-#[derive(SimpleObject, Default)]
-#[graphql(complex)]
-pub struct SubmissionEdge {
-    pub id: u64,
-    #[graphql(skip)]
-    theme_submission_id: Option<u64>,
-    #[graphql(skip)]
-    entry_submission_id: Option<u64>,
-    #[graphql(skip)]
-    resource_submission_id: Option<u64>,
-    #[graphql(skip)]
-    synonym_submission_id: Option<u64>,
-    #[graphql(skip)]
-    image_submission_id: Option<u64>,
-    #[graphql(skip)]
-    song_id: Option<u64>,
-    #[graphql(skip)]
-    song_submission_id: Option<u64>,
-    #[graphql(skip)]
-    group_id: Option<u64>,
-    #[graphql(skip)]
-    group_submission_id: Option<u64>,
-    #[graphql(skip)]
-    artist_id: Option<u64>,
-    #[graphql(skip)]
-    artist_submission_id: Option<u64>,
-    #[graphql(skip)]
-    member_id: Option<u64>,
-    #[graphql(skip)]
-    member_submission_id: Option<u64>,
-    #[graphql(skip)]
-    series_id: Option<u64>,
-    #[graphql(skip)]
-    series_submission_id: Option<u64>,
-    #[graphql(skip)]
-    studio_id: Option<u64>,
-    #[graphql(skip)]
-    studio_submission_id: Option<u64>,
 
     /// Updated pivot field for song-staff or artist-member
-    pub alias: Option<String>,
+    async fn alias(&self) -> Option<&str> {
+        self.0.alias.as_deref()
+    }
+
     /// Updated pivot field for song-staff or artist-member
-    pub r#as: Option<String>,
+    async fn r#as(&self) -> Option<&str> {
+        self.0.r#as.as_deref()
+    }
+
     /// Updated pivot field for song-staff
-    pub member_alias: Option<String>,
+    async fn member_alias(&self) -> Option<&str> {
+        self.0.member_alias.as_deref()
+    }
+
     /// Updated pivot field for song-staff
-    pub member_as: Option<String>,
+    async fn member_as(&self) -> Option<&str> {
+        self.0.member_as.as_deref()
+    }
+
     /// Updated pivot field for artist-member
-    pub notes: Option<String>,
-    /// Updated pivot field for song-staff
-    pub role: Option<String>,
-    /// Updated pivot field for song-staff or artist-member
-    pub relevance: Option<i64>,
-}
+    async fn notes(&self) -> Option<&str> {
+        self.0.notes.as_deref()
+    }
 
-#[ComplexObject]
-impl SubmissionEdge {
+    /// Updated pivot field for song-staff
+    async fn role(&self) -> Option<&str> {
+        self.0.role.as_deref()
+    }
+
+    /// Updated pivot field for song-staff or artist-member
+    async fn relevance(&self) -> Option<i64> {
+        self.0.relevance
+    }
+
     /// The requested changes to the existing theme or a new theme
     async fn theme_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftTheme>> {
-        let Some(theme_submission_id) = self.theme_submission_id else {
+        let Some(id) = self.0.theme_submission_id else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<DraftThemeLoader>>();
 
-        Ok(loader.load_one(theme_submission_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The requested changes to the existing entry or a new entry
     async fn entry_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftEntry>> {
-        let Some(entry_submission_id) = self.entry_submission_id else {
+        let Some(id) = self.0.entry_submission_id else {
             return Ok(None);
         };
 
         let loader = ctx.data_unchecked::<SharedDataLoader<DraftEntryLoader>>();
 
-        Ok(loader.load_one(entry_submission_id).await?.map(Into::into))
+        Ok(loader.load_one(id).await?.map(Into::into))
     }
 
     /// The requested changes to the existing resource or a new resource
     async fn resource_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftExternalResource>> {
-        let Some(id) = self.resource_submission_id else {
+        let Some(id) = self.0.resource_submission_id else {
             return Ok(None);
         };
 
@@ -550,7 +555,7 @@ impl SubmissionEdge {
 
     /// The requested changes to the existing synonym or a new synonym
     async fn synonym_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftSynonym>> {
-        let Some(id) = self.synonym_submission_id else {
+        let Some(id) = self.0.synonym_submission_id else {
             return Ok(None);
         };
 
@@ -559,8 +564,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
+    /// The requested image
     async fn image_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftImage>> {
-        let Some(id) = self.image_submission_id else {
+        let Some(id) = self.0.image_submission_id else {
             return Ok(None);
         };
 
@@ -569,9 +575,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The existing song to be associated with the theme
+    /// The song of the change, or the existing song to be associated
     async fn song(&self, ctx: &Context<'_>) -> Result<Option<Song>> {
-        let Some(id) = self.song_id else {
+        let Some(id) = self.0.target_of::<SongModel>().or(self.0.song_id) else {
             return Ok(None);
         };
 
@@ -580,9 +586,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The requested changes to the existing song or a new song
-    async fn song_submission(&self, ctx: &Context<'_>) -> Result<Option<Song>> {
-        let Some(id) = self.song_submission_id else {
+    /// The requested song
+    async fn song_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftSong>> {
+        let Some(id) = self.0.song_submission_id else {
             return Ok(None);
         };
 
@@ -591,9 +597,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The existing group to be associated with the theme
+    /// The group of the change, or the existing group to be associated
     async fn group(&self, ctx: &Context<'_>) -> Result<Option<ThemeGroup>> {
-        let Some(id) = self.group_id else {
+        let Some(id) = self.0.target_of::<ThemeGroupModel>().or(self.0.group_id) else {
             return Ok(None);
         };
 
@@ -602,9 +608,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The requested changes to the existing group or a new group
+    /// The requested group
     async fn group_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftThemeGroup>> {
-        let Some(id) = self.group_submission_id else {
+        let Some(id) = self.0.group_submission_id else {
             return Ok(None);
         };
 
@@ -613,9 +619,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The existing artist to be associated with the song staff
+    /// The artist of the change, or the existing artist to be associated
     async fn artist(&self, ctx: &Context<'_>) -> Result<Option<Artist>> {
-        let Some(id) = self.artist_id else {
+        let Some(id) = self.0.target_of::<ArtistModel>().or(self.0.artist_id) else {
             return Ok(None);
         };
 
@@ -624,9 +630,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The requested changes to the existing artist or a new artist to the song staff
+    /// The requested artist
     async fn artist_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftArtist>> {
-        let Some(id) = self.artist_submission_id else {
+        let Some(id) = self.0.artist_submission_id else {
             return Ok(None);
         };
 
@@ -635,9 +641,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The existing member to be associated with the song staff
+    /// The existing member to be associated
     async fn member(&self, ctx: &Context<'_>) -> Result<Option<Artist>> {
-        let Some(id) = self.member_id else {
+        let Some(id) = self.0.member_id else {
             return Ok(None);
         };
 
@@ -646,9 +652,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The requested changes to the existing member or a new member to the song staff
+    /// The requested member
     async fn member_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftArtist>> {
-        let Some(id) = self.member_submission_id else {
+        let Some(id) = self.0.member_submission_id else {
             return Ok(None);
         };
 
@@ -657,9 +663,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The existing series to be associated with the anime
+    /// The series of the change, or the existing series to be associated
     async fn series(&self, ctx: &Context<'_>) -> Result<Option<Series>> {
-        let Some(id) = self.series_id else {
+        let Some(id) = self.0.target_of::<SeriesModel>().or(self.0.series_id) else {
             return Ok(None);
         };
 
@@ -668,9 +674,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The new series to be associated with the anime
+    /// The requested series
     async fn series_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftSeries>> {
-        let Some(id) = self.series_submission_id else {
+        let Some(id) = self.0.series_submission_id else {
             return Ok(None);
         };
 
@@ -679,9 +685,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The existing studio to be associated with the anime
+    /// The studio of the change, or the existing studio to be associated
     async fn studio(&self, ctx: &Context<'_>) -> Result<Option<Studio>> {
-        let Some(id) = self.studio_id else {
+        let Some(id) = self.0.target_of::<StudioModel>().or(self.0.studio_id) else {
             return Ok(None);
         };
 
@@ -690,9 +696,9 @@ impl SubmissionEdge {
         Ok(loader.load_one(id).await?.map(Into::into))
     }
 
-    /// The new studio to be associated with the anime
+    /// The requested studio
     async fn studio_submission(&self, ctx: &Context<'_>) -> Result<Option<DraftStudio>> {
-        let Some(id) = self.studio_submission_id else {
+        let Some(id) = self.0.studio_submission_id else {
             return Ok(None);
         };
 
@@ -705,69 +711,26 @@ impl SubmissionEdge {
 impl From<SubmissionModel> for Submission {
     fn from(model: SubmissionModel) -> Self {
         Self {
-            r#type: model.r#type,
+            kind: model.kind(),
             changed_fields: model.changed_fields.clone().map(|fields| fields.0).unwrap_or_default(),
-            artist_id: model.artist_id,
-            artist_submission_id: model.artist_submission_id,
+            anime_id: model.subject_of::<AnimeModel>(),
+            anime_submission_id: model.draft_of::<DraftAnimeModel>(),
+            artist_id: model.subject_of::<ArtistModel>(),
+            artist_submission_id: model.draft_of::<DraftArtistModel>(),
             id: model.id,
             sources: model.sources.clone(),
             moderator_notes: model.moderator_notes.clone(),
             status: model.status,
             submitter_id: model.user_id,
             moderator_id: model.moderator_id,
-            anime_id: model.anime_id,
-            anime_submission_id: model.anime_submission_id,
             created_at: model.created_at,
             finished_at: model.finished_at,
         }
     }
 }
 
-impl From<SubmissionComparisonModel> for SubmissionComparison {
-    fn from(model: SubmissionComparisonModel) -> Self {
-        Self {
-            id: model.id,
-            anime_series_id: model.anime_series_id,
-            anime_studio_id: model.anime_studio_id,
-            theme_id: model.theme_id,
-            entry_id: model.entry_id,
-            resource_id: model.resource_id,
-            synonym_id: model.synonym_id,
-            song_staff_id: model.song_staff_id,
-            image_id: model.image_id,
-            artist_member_id: model.artist_member_id,
-            theme_staff_id: model.theme_staff_id,
-        }
-    }
-}
-impl From<SubmissionEdgeModel> for SubmissionEdge {
-    fn from(model: SubmissionEdgeModel) -> Self {
-        Self {
-            id: model.id,
-            theme_submission_id: model.theme_submission_id,
-            entry_submission_id: model.entry_submission_id,
-            resource_submission_id: model.resource_submission_id,
-            synonym_submission_id: model.synonym_submission_id,
-            image_submission_id: model.image_submission_id,
-            song_id: model.song_id,
-            song_submission_id: model.song_submission_id,
-            group_id: model.group_id,
-            group_submission_id: model.group_submission_id,
-            artist_id: model.artist_id,
-            artist_submission_id: model.artist_submission_id,
-            member_id: model.member_id,
-            member_submission_id: model.member_submission_id,
-            series_id: model.series_id,
-            series_submission_id: model.series_submission_id,
-            studio_id: model.studio_id,
-            studio_submission_id: model.studio_submission_id,
-            alias: model.alias.clone(),
-            r#as: model.r#as.clone(),
-            member_alias: model.member_alias.clone(),
-            member_as: model.member_as.clone(),
-            notes: model.notes.clone(),
-            role: model.role.clone(),
-            relevance: model.relevance,
-        }
+impl From<SubmissionChangeModel> for SubmissionChange {
+    fn from(model: SubmissionChangeModel) -> Self {
+        Self(model)
     }
 }

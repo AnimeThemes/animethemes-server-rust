@@ -6,7 +6,8 @@ use crate::enums::LocalizedEnum;
 use crate::enums::content::ThemeType;
 use crate::models::Nameable;
 use crate::models::content::entry_videos::EntryVideoPivot;
-use crate::models::content::{Resource, SubmissionEdge, Theme, Video};
+use crate::models::content::submissions::forget_targets;
+use crate::models::content::{Resource, SubmissionChange, Theme, Video};
 use crate::models::user::Favorite;
 use crate::search::documents::EntryDocument;
 
@@ -56,7 +57,7 @@ pub struct DraftEntry {
     pub created_at: Timestamp,
 
     #[has_many(foreign_key = "entry_submission_id")]
-    pub edges: HasMany<SubmissionEdge>,
+    pub changes: HasMany<SubmissionChange>,
 }
 
 impl Nameable for Entry {
@@ -90,6 +91,7 @@ impl Nameable for Entry {
 
 impl Hooks for Entry {
     async fn deleting(&self) -> laravel::Result<()> {
+        forget_targets::<Entry>([self.id]).await?;
         for model in Resource::query().filter(Resource::resourceable.is(self)).get().await? {
             model.delete().await?;
         }

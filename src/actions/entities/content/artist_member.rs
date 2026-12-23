@@ -4,12 +4,12 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{change, comparison, submission};
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{
-    Artist, ArtistMember, DraftArtist, SubmissionComparison, SubmissionComparisonType, SubmissionEdge,
-};
+use crate::models::content::{Artist, ArtistMember, DraftArtist, SubmissionChange};
 use crate::policies::content::artist::ArtistPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -21,7 +21,9 @@ pub struct SaveArtistMemberInput {
 
     pub submission_id: Option<u64>,
 
-    pub comparison_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     #[validate(exists(Artist::id))]
     pub artist_id: Option<u64>,
@@ -70,7 +72,17 @@ impl SaveArtistMemberAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<ArtistMember>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(id: Option<u64>, input: SaveArtistMemberInput, user: &User) -> Result<u64, AppError> {
@@ -82,14 +94,13 @@ impl SaveArtistMemberAction {
             ArtistMember::find_or_fail(id).await?;
         }
 
-        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::ArtistMember).await?;
+        let existing = find_change::<ArtistMember>(&submission, input.change_id).await?;
 
-        let edge = comparison(
+        let edge = save_change::<ArtistMember>(
             &submission,
             existing,
-            SubmissionComparisonType::ArtistMember,
-            SubmissionComparison::create().artist_member_id(id),
-            SubmissionEdge::create()
+            id,
+            SubmissionChange::create()
                 .artist_id(input.artist_id)
                 .artist_submission_id(input.artist_submission_id)
                 .member_id(input.member_id)

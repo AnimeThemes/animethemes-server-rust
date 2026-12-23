@@ -5,9 +5,11 @@ use serde::Deserialize;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::submission;
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::models::auth::User;
-use crate::models::content::{DraftSong, Song};
+use crate::models::content::{DraftSong, Song, SubmissionChange};
 use crate::policies::content::song::SongPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -19,7 +21,9 @@ pub struct SaveSongInput {
 
     pub submission_id: Option<u64>,
 
-    pub draft_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     pub title: Option<SongTitleInput>,
 }
@@ -51,13 +55,25 @@ impl SaveSongAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<Song>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(input: SaveSongInput, user: &User) -> Result<u64, AppError> {
         let tx = laravel::db::begin().await?;
 
         let submission = submission(input.submission_id, user).await?;
+
+        let existing = find_change::<Song>(&submission, input.change_id).await?;
 
         let title = input.title.as_ref();
 
@@ -68,19 +84,18 @@ impl SaveSongAction {
                 b.title_native(Some(v))
             });
 
-        let draft = match input.draft_id {
-            Some(draft_id) => {
-                DraftSong::query()
-                    .filter(DraftSong::id.eq(draft_id))
-                    .filter(DraftSong::submission_id.eq(submission.id))
-                    .first()
-                    .await?
-                    .ok_or(AppError::NotFound)?;
-
-                DraftSong::update_or_create(DraftSong::id.eq(draft_id), values).await?
-            }
+        let draft = match existing.as_ref().and_then(|change| change.song_submission_id) {
+            Some(id) => DraftSong::update_or_create(DraftSong::id.eq(id), values).await?,
             None => values.await?,
         };
+
+        save_change::<Song>(
+            &submission,
+            existing,
+            input.id,
+            SubmissionChange::create().song_submission_id(Some(draft.id)),
+        )
+        .await?;
 
         tx.commit().await?;
 

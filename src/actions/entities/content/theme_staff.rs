@@ -4,12 +4,12 @@ use laravel::validation::Validate;
 
 use crate::AppError;
 use crate::actions::entities::BuilderExt;
-use crate::actions::entities::content::submissions::{change, comparison, submission};
+use crate::actions::entities::content::submissions::{
+    SubmissionReviewInput, accept_change, find_change, save_change, submission,
+};
 use crate::graphql::types::Sometimes;
 use crate::models::auth::User;
-use crate::models::content::{
-    Artist, DraftArtist, DraftTheme, SubmissionComparison, SubmissionComparisonType, SubmissionEdge, Theme, ThemeStaff,
-};
+use crate::models::content::{Artist, DraftArtist, DraftTheme, SubmissionChange, Theme, ThemeStaff};
 use crate::policies::content::themestaff::ThemeStaffPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
 
@@ -21,7 +21,9 @@ pub struct SaveThemeStaffInput {
 
     pub submission_id: Option<u64>,
 
-    pub comparison_id: Option<u64>,
+    pub change_id: Option<u64>,
+
+    pub review: Option<SubmissionReviewInput>,
 
     #[validate(exists(Theme::id))]
     pub theme_id: Option<u64>,
@@ -62,7 +64,17 @@ impl SaveThemeStaffAction {
             None => None,
         };
 
-        Ok(Self::save_published(model, input, user).await?.id)
+        let review = input.review.take();
+
+        let tx = laravel::db::begin().await?;
+
+        let id = Self::save_published(model, input, user).await?.id;
+
+        accept_change::<ThemeStaff>(review, id, user).await?;
+
+        tx.commit().await?;
+
+        Ok(id)
     }
 
     async fn save_submission(id: Option<u64>, input: SaveThemeStaffInput, user: &User) -> Result<u64, AppError> {
@@ -77,14 +89,14 @@ impl SaveThemeStaffAction {
 
         let theme_id = input.theme_id.or(current.as_ref().map(|staff| staff.theme_id));
 
-        let existing = change(&submission, input.comparison_id, SubmissionComparisonType::ThemeStaff).await?;
+        let existing = find_change::<ThemeStaff>(&submission, input.change_id).await?;
 
-        let edge = comparison(
+        let edge = save_change::<ThemeStaff>(
             &submission,
             existing,
-            SubmissionComparisonType::ThemeStaff,
-            SubmissionComparison::create().theme_staff_id(id).theme_id(theme_id),
-            SubmissionEdge::create()
+            id,
+            SubmissionChange::create()
+                .theme_id(theme_id)
                 .theme_submission_id(input.theme_submission_id)
                 .artist_id(input.artist_id)
                 .artist_submission_id(input.artist_submission_id)
