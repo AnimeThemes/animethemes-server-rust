@@ -36,7 +36,7 @@ impl SaveFeaturedThemeAction {
     ) -> Result<FeaturedTheme, AppError> {
         input.id = featuredtheme.as_ref().map(|a| a.id);
 
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         let values = FeaturedTheme::create()
             .when_some(input.start_at, |b, v| b.start_at(v.0))

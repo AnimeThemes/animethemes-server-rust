@@ -1,10 +1,10 @@
-use async_graphql::{ComplexObject, Context, Error, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 
-use crate::AppError;
 use crate::graphql::loaders::content::global::entry::EntryLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::entry::Entry;
 use crate::models::user::Rating as RatingModel;
+use crate::{AppError, Result};
 
 /// Represents the rating of the authenticated user.
 #[derive(SimpleObject)]
@@ -23,11 +23,7 @@ impl Rating {
     async fn entry(&self, ctx: &Context<'_>) -> Result<Entry> {
         let loader = ctx.data_unchecked::<SharedDataLoader<EntryLoader>>();
 
-        Ok(loader
-            .load_one(self.entry_id)
-            .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?
-            .into())
+        Ok(loader.load_one(self.entry_id).await?.ok_or(AppError::NotFound)?.into())
     }
 }
 

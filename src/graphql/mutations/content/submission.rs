@@ -1,10 +1,10 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::Auth;
 
-use crate::AppError;
 use crate::actions::entities::content::submissions::{delete_change, review_change};
 use crate::enums::SubmissionChangeStatus;
 use crate::models::auth::User;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct SubmissionMutation;
@@ -16,10 +16,9 @@ impl SubmissionMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        delete_change(id, &user).await.extend()?;
+        delete_change(id, &user).await?;
 
         Ok(true)
     }
@@ -34,10 +33,9 @@ impl SubmissionMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        review_change(id, status, &user).await.extend()?;
+        review_change(id, status, &user).await?;
 
         Ok(true)
     }

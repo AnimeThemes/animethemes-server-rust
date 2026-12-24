@@ -1,7 +1,8 @@
-use async_graphql::Result;
 use laravel::time::Timestamp;
 use laravel::time::fmt::strtime;
 use laravel::validation::InvalidInput;
+
+use crate::Result;
 
 pub fn format_datetime(dt: &Timestamp, format: &str) -> Result<String> {
     strtime::format(format, *dt).map_err(|_| {

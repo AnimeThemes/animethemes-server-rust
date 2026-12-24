@@ -1,6 +1,7 @@
-use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 use laravel::time::Timestamp;
 
+use crate::Result;
 use crate::graphql::loaders::content::global::entry::EntryLoader;
 use crate::graphql::loaders::content::global::user::UserLoader;
 use crate::graphql::loaders::content::global::video::VideoLoader;

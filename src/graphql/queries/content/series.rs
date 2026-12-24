@@ -1,7 +1,8 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{Context, InputObject, Object, Result, ResultExt};
+use async_graphql::{Context, InputObject, Object};
 use laravel::db::Direction;
 
+use crate::Result;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::content::series_sort::SeriesSort;
@@ -33,7 +34,7 @@ impl SeriesQuery {
         sort: Option<Vec<SeriesSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Series, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let filter = filter.unwrap_or_default();

@@ -193,7 +193,7 @@ impl BackfillAudioAction {
 
         extract_audio(&file.path, &output).await?;
 
-        let size = tokio::fs::metadata(&output).await.map_err(AppError::internal)?.len();
+        let size = tokio::fs::metadata(&output).await?.len();
         let path = join(dirname(&video.path), &name);
 
         let previous_path = Audio::query()

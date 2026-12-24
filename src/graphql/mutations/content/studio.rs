@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::studio::{SaveStudioAction, SaveStudioInput};
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Studio as StudioModel;
 use crate::policies::content::studio::StudioPolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct StudioMutation;
@@ -18,10 +18,9 @@ impl StudioMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let id = SaveStudioAction::save(id, input, &user).await.extend()?;
+        let id = SaveStudioAction::save(id, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -31,21 +30,13 @@ impl StudioMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let studio = StudioModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let studio = StudioModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(StudioPolicy::delete, &studio)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(StudioPolicy::delete, &studio).await?;
 
-        SaveStudioAction::delete(studio, &user).await.extend()?;
+        SaveStudioAction::delete(studio, &user).await?;
 
         Ok(true)
     }

@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{ComplexObject, Context, Object, Result, ResultExt, SimpleObject};
+use async_graphql::{ComplexObject, Context, Object, SimpleObject};
 
+use crate::Result;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::AnimeSeason;
 use crate::graphql::cursor::PaginationCursor;
@@ -66,7 +67,7 @@ impl AnimeYearSeason {
         sort: Option<Vec<AnimeSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Anime, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let mut filter = filter.unwrap_or_default();

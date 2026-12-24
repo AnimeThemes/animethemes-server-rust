@@ -1,8 +1,9 @@
 use async_graphql::connection::{Connection, DefaultConnectionName, EmptyFields, OpaqueCursor};
-use async_graphql::{ComplexObject, Context, InputObject, Result, ResultExt, SimpleObject};
+use async_graphql::{ComplexObject, Context, InputObject, SimpleObject};
 use laravel::db::Direction;
 use laravel::time::Timestamp;
 
+use crate::Result;
 use crate::enums::SubmissionType;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
@@ -216,7 +217,7 @@ impl Me {
         >,
     > {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let query = SubmissionModel::query()

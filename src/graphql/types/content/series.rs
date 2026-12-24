@@ -1,6 +1,7 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 
+use crate::Result;
 use crate::graphql::loaders::content::series::series_anime::SeriesAnimeLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::anime::Anime;

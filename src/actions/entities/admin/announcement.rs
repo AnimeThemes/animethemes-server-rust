@@ -33,7 +33,7 @@ impl SaveAnnouncementAction {
     ) -> Result<Announcement, AppError> {
         input.id = announcement.as_ref().map(|a| a.id);
 
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         let values = Announcement::create()
             .when_some(input.content, |b, v| b.content(v))

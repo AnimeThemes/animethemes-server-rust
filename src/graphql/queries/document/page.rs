@@ -1,8 +1,9 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{Context, InputObject, Object, Result, ResultExt};
+use async_graphql::{Context, InputObject, Object};
 use laravel::auth::Auth;
 use laravel::db::Direction;
 
+use crate::Result;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::document::page_sort::PageSort;
@@ -43,7 +44,7 @@ impl PageQuery {
         filter: Option<PageFilterInput>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Page, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let filter = filter.unwrap_or_default();

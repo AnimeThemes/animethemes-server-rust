@@ -1,13 +1,14 @@
 use async_graphql::connection::{
     Connection, DefaultConnectionName, Edge, EdgeNameType, EmptyFields, OpaqueCursor, query,
 };
-use async_graphql::{Context, Error, OutputType, Result};
+use async_graphql::{Context, Error, OutputType};
 use laravel::db::{self, AssertSqlSafe, Builder, Condition, Direction, Driver, Expr, Value};
 use laravel::model::Model;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::graphql::inputs::pagination_input::PaginationInput;
+use crate::{AppError, Result};
 
 const DEFAULT_PAGE_SIZE: usize = 15;
 
@@ -37,7 +38,7 @@ pub enum CursorValue {
 }
 
 impl TryFrom<Value<'_>> for CursorValue {
-    type Error = Error;
+    type Error = AppError;
 
     fn try_from(value: Value<'_>) -> Result<Self> {
         Ok(match value {
@@ -52,7 +53,7 @@ impl TryFrom<Value<'_>> for CursorValue {
             Value::Timestamp(Some(v)) => Self::Timestamp(v),
 
             _ => {
-                return Err(Error::new("Unsupported or null cursor value"));
+                return Err(Error::new("Unsupported or null cursor value").into());
             }
         })
     }
@@ -167,7 +168,7 @@ fn build_condition<M: Model>(
     driver: Driver,
 ) -> Result<Condition> {
     if values.len() != sorts.len() {
-        return Err(Error::new("Invalid pagination cursor"));
+        return Err(Error::new("Invalid pagination cursor").into());
     }
 
     let mut condition = db::any(Vec::<Condition>::new());
@@ -215,14 +216,14 @@ where
     let pagination = pagination.unwrap_or_default();
 
     if sorts.is_empty() {
-        return Err(Error::new("At least one cursor sort is required"));
+        return Err(Error::new("At least one cursor sort is required").into());
     }
 
     for sort in &sorts {
         let column = sort.source_column();
 
         if !M::META.columns.iter().any(|f| f.name == column) {
-            return Err(Error::new(format!("Unknown cursor column: {column}")));
+            return Err(Error::new(format!("Unknown cursor column: {column}")).into());
         }
     }
 
@@ -240,7 +241,7 @@ where
         });
     }
 
-    query(
+    let connection = query(
         pagination.after,
         pagination.before,
         pagination.first,
@@ -265,12 +266,12 @@ where
 
             if has_random_sort {
                 if (has_after && after_seed.is_none()) || (has_before && before_seed.is_none()) {
-                    return Err(Error::new("Random pagination requires a cursor seed"));
+                    return Err(Error::new("Random pagination requires a cursor seed").into());
                 }
 
                 if let (Some(a), Some(b)) = (after_seed, before_seed) {
                     if a != b {
-                        return Err(Error::new("Pagination cursors have different seeds"));
+                        return Err(Error::new("Pagination cursors have different seeds").into());
                     }
                 }
             }
@@ -286,8 +287,7 @@ where
             let driver = match M::META.connection {
                 Some(name) => db::connection(name),
                 None => db::default_connection(),
-            }
-            .map_err(|err| Error::new(err.to_string()))?
+            }?
             .driver();
 
             let mut builder = builder.unordered();
@@ -311,11 +311,7 @@ where
                 builder = builder.order_by(sort.expression::<M>(seed, driver).order(direction));
             }
 
-            let mut models: Vec<M> = builder
-                .limit(limit as u64 + 1)
-                .get()
-                .await
-                .map_err(|error| Error::new(error.to_string()))?;
+            let mut models: Vec<M> = builder.limit(limit as u64 + 1).get().await?;
 
             let has_extra_item = models.len() > limit;
 
@@ -348,8 +344,10 @@ where
                 ));
             }
 
-            Ok::<_, Error>(connection)
+            Ok::<_, AppError>(connection)
         },
     )
-    .await
+    .await?;
+
+    Ok(connection)
 }

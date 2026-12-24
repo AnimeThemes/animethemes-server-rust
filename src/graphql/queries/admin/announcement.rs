@@ -1,5 +1,6 @@
-use async_graphql::{Context, Object, Result};
+use async_graphql::{Context, Object};
 
+use crate::Result;
 use crate::graphql::types::admin::announcement::Announcement;
 use crate::models::admin::Announcement as AnnouncementModel;
 

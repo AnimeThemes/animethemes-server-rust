@@ -1,7 +1,6 @@
-use async_graphql::{Context, Object, Result, ResultExt, Upload};
+use async_graphql::{Context, Object, Upload};
 use laravel::auth::Auth;
 
-use crate::AppError;
 use crate::actions::entities::content::video::{
     MAX_VIDEO_SIZE, MoveVideoInput, UpdateVideoInput, UploadVideoInput, VideoAction,
 };
@@ -9,6 +8,7 @@ use crate::actions::storage::TemporaryFile;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Video as VideoModel;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct VideoMutation;
@@ -20,14 +20,11 @@ impl VideoMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let file = TemporaryFile::receive(ctx, &file, "file", MAX_VIDEO_SIZE)
-            .await
-            .extend()?;
+        let file = TemporaryFile::receive(ctx, &file, "file", MAX_VIDEO_SIZE).await?;
 
-        let id = VideoAction::upload(file, input, &user).await.extend()?;
+        let id = VideoAction::upload(file, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -37,12 +34,11 @@ impl VideoMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let video = VideoModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
+        let video = VideoModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        let id = VideoAction::update(video, input, &user).await.extend()?;
+        let id = VideoAction::update(video, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -52,12 +48,11 @@ impl VideoMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let video = VideoModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
+        let video = VideoModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        let id = VideoAction::move_to(video, input, &user).await.extend()?;
+        let id = VideoAction::move_to(video, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -67,12 +62,11 @@ impl VideoMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let video = VideoModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
+        let video = VideoModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        VideoAction::delete(video, &user).await.extend()?;
+        VideoAction::delete(video, &user).await?;
 
         Ok(true)
     }

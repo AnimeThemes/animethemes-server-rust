@@ -24,8 +24,11 @@ pub mod seeders;
 pub mod testing;
 
 pub use app::{configure, create};
+use async_graphql::ErrorExtensions;
 use laravel::http::{IntoResponse, Response, StatusCode};
 use laravel::validation::InvalidInput;
+
+pub type Result<T, E = AppError> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -43,31 +46,51 @@ pub enum AppError {
     ForbiddenWithMessage(String),
     #[error("Too Many Requests")]
     RateLimitingExceeded,
-    #[error("Internal server error")]
+    #[error("{0:#}")]
     Database(laravel::Error),
-    #[error("Internal server error")]
+    #[error("{0:#}")]
     Internal(laravel::Error),
+    #[error("{}", .0.message)]
+    GraphQL(async_graphql::Error),
 }
 
 impl From<laravel::Error> for AppError {
     fn from(error: laravel::Error) -> Self {
-        Self::Database(error)
+        if let Some(errors) = error.downcast_ref::<InvalidInput>() {
+            return Self::Validation(errors.clone());
+        }
+
+        match error.status() {
+            StatusCode::UNAUTHORIZED => Self::Unauthenticated,
+            StatusCode::FORBIDDEN => Self::Forbidden,
+            StatusCode::NOT_FOUND => Self::NotFound,
+            StatusCode::TOO_MANY_REQUESTS => Self::RateLimitingExceeded,
+            _ => Self::Database(error),
+        }
     }
 }
 
-impl AppError {
-    pub fn internal<E>(error: E) -> Self
-    where
-        E: Into<laravel::Error>,
-    {
-        let error = error.into();
+impl From<std::io::Error> for AppError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Internal(error.into())
+    }
+}
 
-        tracing::error!(
-            error = %format!("{error:#}"),
-            "internal server error"
-        );
+impl From<&'static str> for AppError {
+    fn from(message: &'static str) -> Self {
+        Self::GraphQL(message.into())
+    }
+}
 
-        Self::Internal(error)
+impl From<async_graphql::Error> for AppError {
+    fn from(error: async_graphql::Error) -> Self {
+        Self::GraphQL(error)
+    }
+}
+
+impl From<AppError> for async_graphql::Error {
+    fn from(error: AppError) -> Self {
+        error.extend()
     }
 }
 
@@ -81,6 +104,11 @@ impl IntoResponse for AppError {
             AppError::NotFound => (StatusCode::NOT_FOUND, "Not Found").into_response(),
             AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "Validation error").into_response(),
             AppError::RateLimitingExceeded => (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response(),
+            AppError::GraphQL(error) => {
+                tracing::error!(error = ?error, "graphql error");
+
+                (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error").into_response()
+            }
             AppError::Database(error) => {
                 tracing::error!(error = ?error, "database error");
 

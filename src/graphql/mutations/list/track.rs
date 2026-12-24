@@ -1,4 +1,4 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 use laravel::feature;
 
@@ -9,7 +9,7 @@ use crate::graphql::types::list::track::PlaylistTrack;
 use crate::models::auth::User;
 use crate::models::list::{Playlist as PlaylistModel, Track};
 use crate::policies::list::track::PlaylistTrackPolicy;
-use crate::{AppError, features};
+use crate::{AppError, Result, features};
 
 #[derive(Default)]
 pub struct PlaylistTrackMutation;
@@ -26,26 +26,21 @@ impl PlaylistTrackMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         if !feature::active(features::allow_playlist_management).await? {
-            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string())).extend()?;
+            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string()));
         }
 
         let playlist = PlaylistModel::query()
             .filter(PlaylistModel::hashid.eq(playlist))
             .first()
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
-        user.authorize(PlaylistTrackPolicy::create, &playlist)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(PlaylistTrackPolicy::create, &playlist).await?;
 
-        let track = InsertTrackAction::insert(playlist, input, &user).await.extend()?;
+        let track = InsertTrackAction::insert(playlist, input, &user).await?;
 
         Ok(track.into())
     }
@@ -61,33 +56,27 @@ impl PlaylistTrackMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         if !feature::active(features::allow_playlist_management).await? {
-            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string())).extend()?;
+            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string()));
         }
 
         let playlist = PlaylistModel::query()
             .filter(PlaylistModel::hashid.eq(playlist))
             .first()
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
-        user.authorize(PlaylistTrackPolicy::update, &playlist)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(PlaylistTrackPolicy::update, &playlist).await?;
 
         let track = Track::query()
             .filter(Track::hashid.eq(id))
             .first()
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
-        let track = UpdateTrackAction::update(track, input).await.extend()?;
+        let track = UpdateTrackAction::update(track, input).await?;
 
         Ok(track.into())
     }
@@ -97,33 +86,27 @@ impl PlaylistTrackMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         if !feature::active(features::allow_playlist_management).await? {
-            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string())).extend()?;
+            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string()));
         }
 
         let playlist = PlaylistModel::query()
             .filter(PlaylistModel::hashid.eq(playlist))
             .first()
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
-        user.authorize(PlaylistTrackPolicy::delete, &playlist)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(PlaylistTrackPolicy::delete, &playlist).await?;
 
         let track = Track::query()
             .filter(Track::hashid.eq(id))
             .first()
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
-        DeleteTrackAction::delete(track).await.extend()?;
+        DeleteTrackAction::delete(track).await?;
 
         Ok(true)
     }

@@ -1,8 +1,9 @@
-use async_graphql::{Context, Error, InputObject, Object, ObjectType, Result, ResultExt};
+use async_graphql::{Context, Error, InputObject, Object, ObjectType};
 use laravel::pagination::Paginator;
 use laravel::search::{Query as SearchBuilder, Searchable};
 use serde_json::json;
 
+use crate::Result;
 use crate::enums::content::{AnimeFormat, AnimeSeason, ThemeType};
 use crate::graphql::enums::search_sort::{
     SearchAnimeSort, SearchArtistSort, SearchPlaylistSort, SearchSeriesSort, SearchSort, SearchStudioSort,
@@ -85,7 +86,7 @@ fn prefix_filter(field: &str, prefix: &str) -> Result<String> {
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
     {
-        return Err(Error::new("Invalid search prefix"));
+        return Err(Error::new("Invalid search prefix").into());
     }
 
     Ok(format!("{field}:={prefix}*"))
@@ -326,10 +327,10 @@ impl SearchQuery {
             last: None,
         };
 
-        pagination.validate(ctx).await.extend()?;
+        pagination.validate(ctx).await?;
 
         if first < 1 || page < 1 {
-            return Err(Error::new("Invalid pagination"));
+            return Err(Error::new("Invalid pagination").into());
         }
 
         Ok(Search {

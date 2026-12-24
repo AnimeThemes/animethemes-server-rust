@@ -1,10 +1,10 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::Auth;
 
-use crate::AppError;
 use crate::actions::entities::user::watch::{MarkAsWatchedAction, MarkAsWatchedActionParameters};
 use crate::graphql::types::user::watchhistory::WatchHistory;
 use crate::models::auth::User;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct WatchMutation;
@@ -17,16 +17,14 @@ impl WatchMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         let model = MarkAsWatchedAction::create(MarkAsWatchedActionParameters {
             entry_id,
             video_id,
             user_id: user.id,
         })
-        .await
-        .extend()?;
+        .await?;
 
         Ok(model.into())
     }
@@ -37,10 +35,9 @@ impl WatchMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        MarkAsWatchedAction::delete_all(user.id).await.extend()?;
+        MarkAsWatchedAction::delete_all(user.id).await?;
 
         Ok(true)
     }

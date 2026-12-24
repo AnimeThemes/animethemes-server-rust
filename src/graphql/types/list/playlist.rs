@@ -1,9 +1,8 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{ComplexObject, Context, Error, InputObject, Object, Result, ResultExt, SimpleObject};
+use async_graphql::{ComplexObject, Context, InputObject, Object, SimpleObject};
 use laravel::auth::{Auth, Authorizable};
 use laravel::db::Direction;
 
-use crate::AppError;
 use crate::enums::LocalizedEnum;
 use crate::enums::list::PlaylistVisibility;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
@@ -15,10 +14,12 @@ use crate::graphql::loaders::list::playlist::playlist_tracks_count::PlaylistTrac
 use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::auth::user::User;
 use crate::graphql::types::list::track::PlaylistTrack;
+use crate::models::HasHashId;
 use crate::models::auth::User as UserModel;
 use crate::models::list::{Playlist as PlaylistModel, Track};
 use crate::policies::list::playlist::PlaylistPolicy;
 use crate::policies::list::track::PlaylistTrackPolicy;
+use crate::{AppError, Result};
 
 #[derive(InputObject, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PlaylistTracksFilterInput {
@@ -77,11 +78,7 @@ impl Playlist {
     async fn user(&self, ctx: &Context<'_>) -> Result<User> {
         let loader = ctx.data_unchecked::<SharedDataLoader<UserLoader>>();
 
-        Ok(loader
-            .load_one(self.user_id)
-            .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?
-            .into())
+        Ok(loader.load_one(self.user_id).await?.ok_or(AppError::NotFound)?.into())
     }
 
     async fn tracks(
@@ -92,7 +89,7 @@ impl Playlist {
         sort: Option<Vec<PlaylistTrackSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, PlaylistTrack, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let filter = filter.unwrap_or(PlaylistTracksFilterInput {
@@ -141,7 +138,7 @@ impl From<PlaylistModel> for Playlist {
     fn from(model: PlaylistModel) -> Self {
         Self {
             model: model.clone(),
-            hashid: model.hashid.unwrap(),
+            hashid: model.hashid.clone().unwrap_or_else(|| model.encode_hashid()),
             id: model.id,
             user_id: model.user_id,
             name: model.name,

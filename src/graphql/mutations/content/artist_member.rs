@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::artist_member::{SaveArtistMemberAction, SaveArtistMemberInput};
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::ArtistMember as ArtistMemberModel;
 use crate::policies::content::artist::ArtistPolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct ArtistMemberMutation;
@@ -23,10 +23,9 @@ impl ArtistMemberMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let id = SaveArtistMemberAction::save(id, input, &user).await.extend()?;
+        let id = SaveArtistMemberAction::save(id, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -36,25 +35,21 @@ impl ArtistMemberMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         let artistmember = ArtistMemberModel::query()
             .with((ArtistMemberModel::artist, ArtistMemberModel::member))
             .find(id)
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
         user.authorize(
             ArtistPolicy::detach_member,
             (&artistmember.artist, &artistmember.member),
         )
-        .await
-        .map_err(AppError::from)
-        .extend()?;
+        .await?;
 
-        SaveArtistMemberAction::delete(artistmember, &user).await.extend()?;
+        SaveArtistMemberAction::delete(artistmember, &user).await?;
 
         Ok(true)
     }

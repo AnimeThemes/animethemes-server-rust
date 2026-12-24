@@ -1,10 +1,10 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{Context, InputObject, Object, Result, ResultExt};
+use async_graphql::{Context, InputObject, Object};
 use laravel::db::Direction;
 use laravel::model::Relation;
 use laravel::validation::Validate;
 
-use crate::AppError;
+use crate::Result;
 use crate::enums::content::{AnimeFormat, AnimeSeason, ResourceSite};
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
@@ -44,7 +44,7 @@ impl AnimeQuery {
         sort: Option<Vec<AnimeSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Anime, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let filter = filter.unwrap_or_default();
@@ -93,7 +93,7 @@ impl AnimeQuery {
             link: link.filter(|s| !s.trim().is_empty()),
         };
 
-        input.validate().await.map_err(AppError::from).extend()?;
+        input.validate().await?;
 
         let FilterAnimeByExternalSiteInput { id, link } = input;
 

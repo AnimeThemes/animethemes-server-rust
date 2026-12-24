@@ -25,7 +25,8 @@ impl BackfillAudioJob {
             replace_related_audio: self.replace_related_audio,
         }
         .handle()
-        .await
-        .map_err(|error| laravel::Error::msg(error.to_string()))
+        .await?;
+
+        Ok(())
     }
 }

@@ -1,7 +1,6 @@
-use async_graphql::{ComplexObject, Context, Error, Result, SimpleObject, Union};
+use async_graphql::{ComplexObject, Context, SimpleObject, Union};
 use laravel::model::MorphType;
 
-use crate::AppError;
 use crate::graphql::loaders::content::global::entry::EntryLoader;
 use crate::graphql::loaders::content::global::user::UserLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
@@ -9,6 +8,7 @@ use crate::graphql::types::auth::user::User;
 use crate::graphql::types::content::entry::Entry;
 use crate::models::content::Entry as EntryModel;
 use crate::models::user::{Favorite as FavoriteModel, FavoriteableType};
+use crate::{AppError, Result};
 
 #[derive(Union)]
 enum Favoriteable {
@@ -57,11 +57,7 @@ impl Favorite {
     async fn user(&self, ctx: &Context<'_>) -> Result<User> {
         let loader = ctx.data_unchecked::<SharedDataLoader<UserLoader>>();
 
-        Ok(loader
-            .load_one(self.user_id)
-            .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?
-            .into())
+        Ok(loader.load_one(self.user_id).await?.ok_or(AppError::NotFound)?.into())
     }
 }
 

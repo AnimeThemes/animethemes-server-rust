@@ -1,7 +1,6 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::user::favorite::{
     FavoriteAction, FavoriteableType, ToggleFavoriteActionParameters, UpdateFavoriteActionParameters,
 };
@@ -9,6 +8,7 @@ use crate::graphql::types::user::favorite::Favorite;
 use crate::models::auth::User;
 use crate::models::user::Favorite as FavoriteModel;
 use crate::policies::user::favorite::FavoritePolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct FavoriteMutation;
@@ -24,20 +24,15 @@ impl FavoriteMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        user.authorize(FavoritePolicy::create, ())
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(FavoritePolicy::create, ()).await?;
 
         let model = FavoriteAction::toggle(ToggleFavoriteActionParameters {
             favoriteable: favoriteable,
             user_id: user.id,
         })
-        .await
-        .extend()?;
+        .await?;
 
         Ok(model.map(Into::into))
     }
@@ -52,21 +47,13 @@ impl FavoriteMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let favorite = FavoriteModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let favorite = FavoriteModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(FavoritePolicy::update, &favorite)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(FavoritePolicy::update, &favorite).await?;
 
-        let model = FavoriteAction::update_favorite(favorite, input).await.extend()?;
+        let model = FavoriteAction::update_favorite(favorite, input).await?;
 
         Ok(model.into())
     }

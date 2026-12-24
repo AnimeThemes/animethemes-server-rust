@@ -1,9 +1,8 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{Context, InputObject, Object, Result, ResultExt};
+use async_graphql::{Context, InputObject, Object};
 use laravel::auth::Auth;
 use laravel::db::Direction;
 
-use crate::AppError;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
 use crate::graphql::enums::sort::list::playlist_sort::PlaylistSort;
@@ -12,6 +11,7 @@ use crate::graphql::types::list::playlist::Playlist;
 use crate::models::auth::User;
 use crate::models::list::Playlist as PlaylistModel;
 use crate::policies::list::playlist::PlaylistPolicy;
+use crate::{AppError, Result};
 
 #[derive(InputObject, Default)]
 struct PlaylistFilterInput {
@@ -31,13 +31,9 @@ impl PlaylistQuery {
             .filter(PlaylistModel::hashid.eq(id))
             .first()
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
-        auth.authorize(PlaylistPolicy::view, &playlist)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        auth.authorize(PlaylistPolicy::view, &playlist).await?;
 
         Ok(Some(playlist.into()))
     }
@@ -50,15 +46,12 @@ impl PlaylistQuery {
         sort: Option<Vec<PlaylistSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Playlist, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let auth = ctx.data::<Auth<User>>()?;
 
-        auth.authorize(PlaylistPolicy::view_any, ())
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        auth.authorize(PlaylistPolicy::view_any, ()).await?;
 
         let filter = filter.unwrap_or_default();
 

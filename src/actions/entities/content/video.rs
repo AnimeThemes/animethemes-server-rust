@@ -89,7 +89,7 @@ pub struct VideoAction;
 
 impl VideoAction {
     pub async fn upload(file: TemporaryFile, input: UploadVideoInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         user.authorize(VideoPolicy::create, ()).await?;
 
@@ -226,7 +226,7 @@ impl VideoAction {
     }
 
     pub async fn update(mut video: Video, input: UpdateVideoInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         user.authorize(VideoPolicy::update, &video).await?;
 
@@ -244,7 +244,7 @@ impl VideoAction {
     }
 
     pub async fn move_to(mut video: Video, input: MoveVideoInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         user.authorize(VideoPolicy::update, &video).await?;
 
@@ -278,7 +278,9 @@ impl VideoAction {
             .await;
 
         if let Err(error) = updated {
-            let _ = move_on_disks(&config.video_disks, &path, &previous_path).await;
+            if let Err(error) = move_on_disks(&config.video_disks, &path, &previous_path).await {
+                laravel::report(error);
+            }
 
             return Err(error.into());
         }

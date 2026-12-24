@@ -17,7 +17,7 @@ serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
-async-graphql = { version = "7.2.1", features = ["jiff", "dataloader", "graphiql", "apollo_persisted_queries", "tracing"] }
+async-graphql = { version = "7.2.1", features = ["jiff", "dataloader", "graphiql", "apollo_persisted_queries", "custom-error-conversion", "tracing"] }
 async-graphql-axum = "7.2.1"
 futures-util = { version = "0.3", features = ["io"] }
 imagesize = { version = "0.14", default-features = false, features = ["jpeg", "png", "webp", "heif"] }

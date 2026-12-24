@@ -623,7 +623,9 @@ pub(crate) async fn delete_change(change_id: u64, user: &User) -> Result<(), App
     if let Some(path) = image.and_then(|image| image.path) {
         let disk = config().section::<MediaConfig>().image_submission_disk.clone();
 
-        let _ = storage::disk(&disk)?.delete(&path).await;
+        if let Err(error) = storage::disk(&disk)?.delete(&path).await {
+            laravel::report(error);
+        }
     }
 
     Ok(())

@@ -60,7 +60,7 @@ impl SaveArtistAction {
     pub async fn save(id: Option<u64>, mut input: SaveArtistInput, user: &User) -> Result<u64, AppError> {
         input.id = id;
 
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         if let Some(submission_id) = input.submission_id {
             return Self::update_submission(submission_id, input, user).await;

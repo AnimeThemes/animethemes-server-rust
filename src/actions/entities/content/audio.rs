@@ -50,7 +50,7 @@ pub struct AudioAction;
 
 impl AudioAction {
     pub async fn upload(file: TemporaryFile, input: UploadAudioInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         let config = laravel::config().section::<MediaConfig>().clone();
 
@@ -122,7 +122,7 @@ impl AudioAction {
     }
 
     pub async fn move_to(mut audio: Audio, input: MoveAudioInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         user.authorize(AudioPolicy::update, &audio).await?;
 
@@ -141,7 +141,7 @@ impl AudioAction {
             .await?;
 
         if taken {
-            return Err(invalid("path", "Another audio already uses this file name.")).map_err(AppError::from)?;
+            return Err(invalid("path", "Another audio already uses this file name."))?;
         }
 
         let previous_path = audio.path.clone();
@@ -156,7 +156,9 @@ impl AudioAction {
             .await;
 
         if let Err(error) = updated {
-            let _ = move_on_disks(&config.audio_disks, &path, &previous_path).await;
+            if let Err(error) = move_on_disks(&config.audio_disks, &path, &previous_path).await {
+                laravel::report(error);
+            }
 
             return Err(error.into());
         }
@@ -165,7 +167,7 @@ impl AudioAction {
     }
 
     pub async fn backfill(input: BackfillAudioInput, user: &User) -> Result<(), AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         let video = Video::find_or_fail(input.video_id).await?;
 

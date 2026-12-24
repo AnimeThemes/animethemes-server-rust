@@ -31,9 +31,7 @@ impl CreateSmallCoverJob {
             return Ok(());
         }
 
-        let source = TemporaryFile::download(&config.image_disk, &image.path, MAX_IMAGE_SIZE)
-            .await
-            .map_err(|error| laravel::Error::msg(error.to_string()))?;
+        let source = TemporaryFile::download(&config.image_disk, &image.path, MAX_IMAGE_SIZE).await?;
 
         let output = source.sibling("small-cover.avif");
 
@@ -58,8 +56,7 @@ impl CreateSmallCoverJob {
             "yuv420p".into(),
             output.clone().into_os_string(),
         ])
-        .await
-        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+        .await?;
 
         let path = sibling_facet_path(&image.path, ImageFacet::SmallCover, "avif");
 
@@ -103,13 +100,18 @@ impl CreateSmallCoverJob {
         match result {
             Ok(replaced) => {
                 for path in replaced {
-                    let _ = disk.delete(&path).await;
+                    if let Err(error) = disk.delete(&path).await {
+                        laravel::report(error);
+                    }
                 }
 
                 Ok(())
             }
             Err(error) => {
-                let _ = disk.delete(&path).await;
+                if let Err(error) = disk.delete(&path).await {
+                    laravel::report(error);
+                }
+
                 Err(error)
             }
         }

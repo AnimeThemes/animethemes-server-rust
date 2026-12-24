@@ -26,9 +26,9 @@ pub struct TemporaryFile {
 
 impl TemporaryFile {
     pub async fn receive(ctx: &Context<'_>, upload: &Upload, field: &str, max_size: u64) -> Result<Self, AppError> {
-        let value = upload.value(ctx).map_err(AppError::internal)?;
+        let value = upload.value(ctx)?;
 
-        let size = value.content.metadata().map_err(AppError::internal)?.len();
+        let size = value.content.metadata()?.len();
 
         if size == 0 {
             return Err(invalid(field, "The file must not be empty."));
@@ -45,9 +45,7 @@ impl TemporaryFile {
             .join("animethemes-uploads")
             .join(laravel::str::random(32));
 
-        tokio::fs::create_dir_all(&directory)
-            .await
-            .map_err(AppError::internal)?;
+        tokio::fs::create_dir_all(&directory).await?;
 
         let file = Self {
             path: directory.join("upload"),
@@ -57,11 +55,9 @@ impl TemporaryFile {
         };
 
         let mut source = tokio::fs::File::from_std(value.content);
-        let mut target = tokio::fs::File::create(&file.path).await.map_err(AppError::internal)?;
+        let mut target = tokio::fs::File::create(&file.path).await?;
 
-        tokio::io::copy(&mut source, &mut target)
-            .await
-            .map_err(AppError::internal)?;
+        tokio::io::copy(&mut source, &mut target).await?;
 
         Ok(file)
     }
@@ -71,14 +67,12 @@ impl TemporaryFile {
             .join("animethemes-uploads")
             .join(laravel::str::random(32));
 
-        tokio::fs::create_dir_all(&directory)
-            .await
-            .map_err(AppError::internal)?;
+        tokio::fs::create_dir_all(&directory).await?;
 
         let read = storage::disk(disk)?.read_stream(path).await?;
 
         if read.metadata.size > limit {
-            return Err(AppError::internal(laravel::Error::msg(format!(
+            return Err(AppError::Internal(laravel::Error::msg(format!(
                 "The file '{path}' is larger than {limit} bytes"
             ))));
         }
@@ -90,14 +84,14 @@ impl TemporaryFile {
             size: read.metadata.size,
         };
 
-        let mut target = tokio::fs::File::create(&file.path).await.map_err(AppError::internal)?;
+        let mut target = tokio::fs::File::create(&file.path).await?;
         let mut stream = read.stream;
 
         while let Some(chunk) = stream.try_next().await? {
-            target.write_all(&chunk).await.map_err(AppError::internal)?;
+            target.write_all(&chunk).await?;
         }
 
-        target.flush().await.map_err(AppError::internal)?;
+        target.flush().await?;
 
         Ok(file)
     }

@@ -109,8 +109,8 @@ struct InspectedImage {
 
 fn inspect(file: &TemporaryFile) -> Result<InspectedImage, AppError> {
     let mut header = [0u8; 64];
-    let mut reader = std::fs::File::open(&file.path).map_err(AppError::internal)?;
-    let read = reader.read(&mut header).map_err(AppError::internal)?;
+    let mut reader = std::fs::File::open(&file.path)?;
+    let read = reader.read(&mut header)?;
 
     let unsupported = || invalid("file", "The file must be a JPEG, PNG, WebP or AVIF image.");
 
@@ -170,7 +170,7 @@ pub struct UploadImageAction;
 
 impl UploadImageAction {
     pub async fn upload(file: TemporaryFile, input: UploadImageInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         let image = inspect(&file)?;
 
@@ -206,7 +206,9 @@ impl UploadImageAction {
         .await;
 
         if result.is_err() {
-            let _ = storage::disk(&config.image_disk)?.delete(&path).await;
+            if let Err(error) = storage::disk(&config.image_disk)?.delete(&path).await {
+                laravel::report(error);
+            }
         }
 
         result
@@ -271,14 +273,16 @@ impl UploadImageAction {
         .await;
 
         if result.is_err() {
-            let _ = storage::disk(&config.image_submission_disk)?.delete(&path).await;
+            if let Err(error) = storage::disk(&config.image_submission_disk)?.delete(&path).await {
+                laravel::report(error);
+            }
         }
 
         result
     }
 
     pub async fn publish(input: PublishImageSubmissionInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         user.authorize(SubmissionPolicy::create_direct_entities, ()).await?;
         user.authorize(ImagePolicy::create, ()).await?;
@@ -388,7 +392,7 @@ impl UploadImageAction {
     }
 
     pub async fn reorder(input: ReorderImagesInput, user: &User) -> Result<(), AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         user.authorize(ImagePolicy::reorder, ()).await?;
 

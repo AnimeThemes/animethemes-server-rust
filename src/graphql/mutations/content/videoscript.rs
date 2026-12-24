@@ -1,7 +1,6 @@
-use async_graphql::{Context, Object, Result, ResultExt, Upload};
+use async_graphql::{Context, Object, Upload};
 use laravel::auth::Auth;
 
-use crate::AppError;
 use crate::actions::entities::content::videoscript::{
     MAX_SCRIPT_SIZE, MoveScriptInput, UploadScriptInput, VideoScriptAction,
 };
@@ -9,6 +8,7 @@ use crate::actions::storage::TemporaryFile;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::VideoScript as VideoScriptModel;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct VideoScriptMutation;
@@ -20,14 +20,11 @@ impl VideoScriptMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let file = TemporaryFile::receive(ctx, &file, "file", MAX_SCRIPT_SIZE)
-            .await
-            .extend()?;
+        let file = TemporaryFile::receive(ctx, &file, "file", MAX_SCRIPT_SIZE).await?;
 
-        let id = VideoScriptAction::upload(file, input, &user).await.extend()?;
+        let id = VideoScriptAction::upload(file, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -37,16 +34,11 @@ impl VideoScriptMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let script = VideoScriptModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let script = VideoScriptModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        let id = VideoScriptAction::move_to(script, input, &user).await.extend()?;
+        let id = VideoScriptAction::move_to(script, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -56,16 +48,11 @@ impl VideoScriptMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let script = VideoScriptModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let script = VideoScriptModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        VideoScriptAction::delete(script, &user).await.extend()?;
+        VideoScriptAction::delete(script, &user).await?;
 
         Ok(true)
     }

@@ -33,7 +33,7 @@ pub struct VideoScriptAction;
 
 impl VideoScriptAction {
     pub async fn upload(file: TemporaryFile, input: UploadScriptInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         let config = laravel::config().section::<MediaConfig>().clone();
 
@@ -43,7 +43,7 @@ impl VideoScriptAction {
 
         let name = file.basename("txt")?;
 
-        let contents = tokio::fs::read(&file.path).await.map_err(AppError::internal)?;
+        let contents = tokio::fs::read(&file.path).await?;
 
         if std::str::from_utf8(&contents).is_err() {
             return Err(invalid("file", "The script must be a UTF-8 text file."));
@@ -92,7 +92,7 @@ impl VideoScriptAction {
     }
 
     pub async fn move_to(mut script: VideoScript, input: MoveScriptInput, user: &User) -> Result<u64, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         user.authorize(VideoScriptPolicy::update, &script).await?;
 
@@ -119,7 +119,9 @@ impl VideoScriptAction {
         move_on_disks(&disks, &previous_path, &path).await?;
 
         if let Err(error) = script.update().path(path.clone()).await {
-            let _ = move_on_disks(&disks, &path, &previous_path).await;
+            if let Err(error) = move_on_disks(&disks, &path, &previous_path).await {
+                laravel::report(error);
+            }
 
             return Err(error.into());
         }

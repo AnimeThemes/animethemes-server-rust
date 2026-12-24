@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::themegroup::{SaveThemeGroupAction, SaveThemeGroupInput};
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::ThemeGroup as ThemeGroupModel;
 use crate::policies::content::themegroup::ThemeGroupPolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct ThemeGroupMutation;
@@ -23,10 +23,9 @@ impl ThemeGroupMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let id = SaveThemeGroupAction::save(id, input, &user).await.extend()?;
+        let id = SaveThemeGroupAction::save(id, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -36,21 +35,13 @@ impl ThemeGroupMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let group = ThemeGroupModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let group = ThemeGroupModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(ThemeGroupPolicy::delete, &group)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(ThemeGroupPolicy::delete, &group).await?;
 
-        SaveThemeGroupAction::delete(group, &user).await.extend()?;
+        SaveThemeGroupAction::delete(group, &user).await?;
 
         Ok(true)
     }

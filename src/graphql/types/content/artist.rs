@@ -1,6 +1,7 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 
+use crate::Result;
 use crate::graphql::loaders::content::artist::artist_groups::ArtistGroupsLoader;
 use crate::graphql::loaders::content::artist::artist_images::ArtistImagesLoader;
 use crate::graphql::loaders::content::artist::artist_members::ArtistMembersLoader;

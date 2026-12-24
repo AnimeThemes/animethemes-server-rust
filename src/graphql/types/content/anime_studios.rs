@@ -1,7 +1,8 @@
 use async_graphql::connection::{ConnectionNameType, EdgeNameType};
-use async_graphql::{ComplexObject, Context, OutputType, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, OutputType, SimpleObject};
 use laravel::time::Timestamp;
 
+use crate::Result;
 use crate::graphql::loaders::content::global::anime::AnimeLoader;
 use crate::graphql::loaders::content::global::studio::StudioLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
