@@ -1,7 +1,6 @@
-use async_graphql::{Context, Object, Result, ResultExt, Upload};
+use async_graphql::{Context, Object, Upload};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::image::{
     MAX_IMAGE_SIZE, PublishImageSubmissionInput, ReorderImagesInput, UploadImageAction, UploadImageInput,
 };
@@ -10,6 +9,7 @@ use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Image as ImageModel;
 use crate::policies::content::image::ImagePolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct ImageMutation;
@@ -21,14 +21,11 @@ impl ImageMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let file = TemporaryFile::receive(ctx, &file, "file", MAX_IMAGE_SIZE)
-            .await
-            .extend()?;
+        let file = TemporaryFile::receive(ctx, &file, "file", MAX_IMAGE_SIZE).await?;
 
-        let id = UploadImageAction::upload(file, input, &user).await.extend()?;
+        let id = UploadImageAction::upload(file, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -42,10 +39,9 @@ impl ImageMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let id = UploadImageAction::publish(input, &user).await.extend()?;
+        let id = UploadImageAction::publish(input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -55,10 +51,9 @@ impl ImageMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        UploadImageAction::reorder(input, &user).await.extend()?;
+        UploadImageAction::reorder(input, &user).await?;
 
         Ok(true)
     }
@@ -68,17 +63,13 @@ impl ImageMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let image = ImageModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
+        let image = ImageModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(ImagePolicy::delete, &image)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(ImagePolicy::delete, &image).await?;
 
-        UploadImageAction::delete(image, &user).await.extend()?;
+        UploadImageAction::delete(image, &user).await?;
 
         Ok(true)
     }

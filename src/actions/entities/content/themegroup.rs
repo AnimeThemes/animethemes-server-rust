@@ -37,7 +37,7 @@ impl SaveThemeGroupAction {
     pub async fn save(id: Option<u64>, mut input: SaveThemeGroupInput, user: &User) -> Result<u64, AppError> {
         input.id = id;
 
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         if input.submission_id.is_some() || !user.can(SubmissionPolicy::create_direct_entities, ()).await? {
             return Self::save_submission(input, user).await;

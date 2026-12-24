@@ -1,12 +1,12 @@
-use async_graphql::{Context, Error, Object, Result};
+use async_graphql::{Context, Object};
 
-use crate::AppError;
 use crate::graphql::loaders::content::global::entry::EntryLoader;
 use crate::graphql::loaders::content::global::video::VideoLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::entry::Entry;
 use crate::graphql::types::content::video::Video;
 use crate::models::user::WatchHistory as WatchHistoryModel;
+use crate::{AppError, Result};
 
 /// Represents the watch history of the authenticated user.
 pub struct WatchHistory {
@@ -19,21 +19,13 @@ impl WatchHistory {
     async fn entry(&self, ctx: &Context<'_>) -> Result<Entry> {
         let loader = ctx.data_unchecked::<SharedDataLoader<EntryLoader>>();
 
-        Ok(loader
-            .load_one(self.entry_id)
-            .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?
-            .into())
+        Ok(loader.load_one(self.entry_id).await?.ok_or(AppError::NotFound)?.into())
     }
 
     async fn video(&self, ctx: &Context<'_>) -> Result<Video> {
         let loader = ctx.data_unchecked::<SharedDataLoader<VideoLoader>>();
 
-        Ok(loader
-            .load_one(self.video_id)
-            .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?
-            .into())
+        Ok(loader.load_one(self.video_id).await?.ok_or(AppError::NotFound)?.into())
     }
 }
 

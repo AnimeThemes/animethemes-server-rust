@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::theme::{SaveThemeAction, SaveThemeInput};
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Theme as ThemeModel;
 use crate::policies::content::theme::ThemePolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct ThemeMutation;
@@ -18,10 +18,9 @@ impl ThemeMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let id = SaveThemeAction::save(id, input, &user).await.extend()?;
+        let id = SaveThemeAction::save(id, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -31,17 +30,13 @@ impl ThemeMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let theme = ThemeModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
+        let theme = ThemeModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(ThemePolicy::delete, &theme)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(ThemePolicy::delete, &theme).await?;
 
-        SaveThemeAction::delete(theme, &user).await.extend()?;
+        SaveThemeAction::delete(theme, &user).await?;
 
         Ok(true)
     }

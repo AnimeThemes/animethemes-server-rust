@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::series::{SaveSeriesAction, SaveSeriesInput};
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Series as SeriesModel;
 use crate::policies::content::series::SeriesPolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct SeriesMutation;
@@ -18,10 +18,9 @@ impl SeriesMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let id = SaveSeriesAction::save(id, input, &user).await.extend()?;
+        let id = SaveSeriesAction::save(id, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -31,21 +30,13 @@ impl SeriesMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let series = SeriesModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let series = SeriesModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(SeriesPolicy::delete, &series)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(SeriesPolicy::delete, &series).await?;
 
-        SaveSeriesAction::delete(series, &user).await.extend()?;
+        SaveSeriesAction::delete(series, &user).await?;
 
         Ok(true)
     }

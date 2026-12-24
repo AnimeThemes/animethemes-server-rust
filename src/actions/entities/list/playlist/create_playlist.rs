@@ -1,4 +1,5 @@
 use async_graphql::InputObject;
+use laravel::db;
 use laravel::model::create;
 use laravel::validation::Validate;
 
@@ -34,7 +35,7 @@ pub struct CreatePlaylistAction;
 
 impl CreatePlaylistAction {
     pub async fn create(params: CreatePlaylistActionParameters, user: &User) -> Result<Playlist, AppError> {
-        params.validate().await.map_err(AppError::from)?;
+        params.validate().await?;
 
         let count = Playlist::query()
             .filter(Playlist::user_id.eq(params.user_id))
@@ -52,6 +53,8 @@ impl CreatePlaylistAction {
             ));
         }
 
+        let transaction = db::begin().await?;
+
         let mut playlist = create!(Playlist {
             name: params.name.trim(),
             description: params.description.as_deref().map(|d| d.trim()),
@@ -61,6 +64,8 @@ impl CreatePlaylistAction {
         .await?;
 
         playlist.refresh().await?;
+
+        transaction.commit().await?;
 
         Ok(playlist)
     }

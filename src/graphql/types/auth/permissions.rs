@@ -1,4 +1,4 @@
-use async_graphql::{Context, Object, Result, SimpleObject};
+use async_graphql::{Context, Object, SimpleObject};
 use laravel::auth::{Auth, Authorizable};
 use laravel::feature;
 
@@ -6,7 +6,7 @@ use crate::models::auth::{Roles, User};
 use crate::policies::has_any_role;
 use crate::policies::list::playlist::PlaylistPolicy;
 use crate::policies::user::submission::SubmissionPolicy;
-use crate::{AppError, features};
+use crate::{AppError, Result, features};
 
 #[derive(SimpleObject)]
 pub struct PermissionsResult {

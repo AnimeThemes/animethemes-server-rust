@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::resource::{SaveResourceAction, SaveResourceInput};
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Resource as ResourceModel;
 use crate::policies::content::resource::ResourcePolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct ResourceMutation;
@@ -23,10 +23,9 @@ impl ResourceMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let id = SaveResourceAction::save(id, input, &user).await.extend()?;
+        let id = SaveResourceAction::save(id, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -36,21 +35,13 @@ impl ResourceMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let resource = ResourceModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let resource = ResourceModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(ResourcePolicy::delete, &resource)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(ResourcePolicy::delete, &resource).await?;
 
-        SaveResourceAction::delete(resource, &user).await.extend()?;
+        SaveResourceAction::delete(resource, &user).await?;
 
         Ok(true)
     }

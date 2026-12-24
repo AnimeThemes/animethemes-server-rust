@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::admin::featured_theme::{SaveFeaturedThemeAction, SaveFeaturedThemeInput};
 use crate::graphql::types::admin::featuredtheme::FeaturedTheme;
 use crate::models::admin::FeaturedTheme as FeaturedThemeModel;
 use crate::models::auth::User;
 use crate::policies::admin::featuredtheme::FeaturedThemePolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct FeaturedThemeMutation;
@@ -23,34 +23,21 @@ impl FeaturedThemeMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         let model = if let Some(id) = id {
-            Some(
-                FeaturedThemeModel::query()
-                    .find(id)
-                    .await?
-                    .ok_or(AppError::NotFound)
-                    .extend()?,
-            )
+            Some(FeaturedThemeModel::query().find(id).await?.ok_or(AppError::NotFound)?)
         } else {
             None
         };
 
         if let Some(featuredtheme) = &model {
-            user.authorize(FeaturedThemePolicy::update, &featuredtheme)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
+            user.authorize(FeaturedThemePolicy::update, &featuredtheme).await?;
         } else {
-            user.authorize(FeaturedThemePolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
+            user.authorize(FeaturedThemePolicy::create, ()).await?;
         }
 
-        let featuredtheme = SaveFeaturedThemeAction::save(model, input, &user).await.extend()?;
+        let featuredtheme = SaveFeaturedThemeAction::save(model, input, &user).await?;
 
         Ok(featuredtheme.into())
     }
@@ -60,21 +47,13 @@ impl FeaturedThemeMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let featuredtheme = FeaturedThemeModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let featuredtheme = FeaturedThemeModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(FeaturedThemePolicy::delete, &featuredtheme)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(FeaturedThemePolicy::delete, &featuredtheme).await?;
 
-        SaveFeaturedThemeAction::delete(featuredtheme, &user).await.extend()?;
+        SaveFeaturedThemeAction::delete(featuredtheme, &user).await?;
 
         Ok(true)
     }

@@ -1,6 +1,7 @@
-use async_graphql::{Context, MergedObject, Object, Result};
+use async_graphql::{Context, MergedObject, Object};
 use laravel::auth::Auth;
 
+use crate::Result;
 use crate::graphql::queries::admin::announcement::AnnouncementQuery;
 use crate::graphql::queries::admin::featuredtheme::FeaturedThemeQuery;
 use crate::graphql::queries::auth::user::UserQuery;

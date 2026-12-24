@@ -1,8 +1,9 @@
 use async_graphql::connection::{Connection, EmptyFields, OpaqueCursor};
-use async_graphql::{Context, InputObject, Object, Result, ResultExt};
+use async_graphql::{Context, InputObject, Object};
 use laravel::db::{self, Condition, Direction};
 use laravel::model::Relation;
 
+use crate::Result;
 use crate::enums::content::{AnimeFormat, ThemeType};
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
@@ -44,7 +45,7 @@ impl ThemeQuery {
             last: None,
         };
 
-        pagination.validate(ctx).await.extend()?;
+        pagination.validate(ctx).await?;
 
         let input = input.unwrap_or_default();
 
@@ -95,7 +96,7 @@ impl ThemeQuery {
         sort: Option<Vec<ThemeSort>>,
     ) -> Result<Connection<OpaqueCursor<PaginationCursor>, Theme, EmptyFields, EmptyFields>> {
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let filter = filter.unwrap_or_default();

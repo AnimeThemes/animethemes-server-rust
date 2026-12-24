@@ -90,7 +90,7 @@ impl FavoriteAction {
         mut favorite: Favorite,
         params: UpdateFavoriteActionParameters,
     ) -> Result<Favorite, AppError> {
-        params.validate().await.map_err(AppError::from)?;
+        params.validate().await?;
 
         let transaction = db::begin().await?;
 

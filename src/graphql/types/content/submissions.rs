@@ -1,8 +1,9 @@
-use async_graphql::{ComplexObject, Context, Object, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, Object, SimpleObject};
 use laravel::auth::{Auth, Authorizable};
 use laravel::model::{Model, MorphType, Variant};
 use laravel::time::Timestamp;
 
+use crate::Result;
 use crate::enums::{SubmissionChangeStatus, SubmissionStatus, SubmissionType};
 use crate::graphql::loaders::content::global::anime::{AnimeLoader, DraftAnimeLoader};
 use crate::graphql::loaders::content::global::animeseries::AnimeSeriesModelLoader;

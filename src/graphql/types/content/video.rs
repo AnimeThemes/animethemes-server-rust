@@ -1,6 +1,7 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 
+use crate::Result;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::{VideoOverlap, VideoSource};
 use crate::graphql::loaders::content::global::audio::AudioLoader;
@@ -120,7 +121,10 @@ impl From<VideoModel> for Video {
             audio_id: model.audio_id,
             basename: model.basename.clone(),
             filename: model.filename.clone(),
-            link: model.link().ok().unwrap_or_default(),
+            link: model
+                .link()
+                .inspect_err(|error| laravel::report(error.clone()))
+                .unwrap_or_default(),
             lyrics: model.lyrics,
             mimetype: model.mimetype.clone(),
             nc: model.nc,

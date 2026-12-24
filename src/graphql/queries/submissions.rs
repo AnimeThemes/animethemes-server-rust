@@ -1,10 +1,9 @@
 use async_graphql::connection::{Connection, DefaultConnectionName, EdgeNameType, EmptyFields, OpaqueCursor};
-use async_graphql::{Context, InputObject, Object, OutputType, Result, ResultExt};
+use async_graphql::{Context, InputObject, Object, OutputType};
 use laravel::auth::{Auth, Authorizable};
 use laravel::db::Direction;
 use laravel::model::{MorphRelation, MorphType};
 
-use crate::AppError;
 use crate::enums::{SubmissionStatus, SubmissionType};
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
@@ -14,6 +13,7 @@ use crate::graphql::types::content::submissions::Submission;
 use crate::models::auth::User as UserModel;
 use crate::models::content::{Anime, Artist, DraftAnime, DraftArtist, Submission as SubmissionModel};
 use crate::policies::user::submission::SubmissionPolicy;
+use crate::{AppError, Result};
 
 #[derive(InputObject, Default)]
 pub struct SubmissionFilterInput {
@@ -43,20 +43,15 @@ impl SubmissionQuery {
             .data::<Auth<UserModel>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         let model = SubmissionModel::query()
             .filter(SubmissionModel::id.eq(id))
             .first()
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
-        user.authorize(SubmissionPolicy::view, &model)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(SubmissionPolicy::view, &model).await?;
 
         Ok(Some(model.into()))
     }
@@ -83,13 +78,10 @@ impl SubmissionQuery {
             .await?
             .ok_or(AppError::Unauthenticated)?;
 
-        user.authorize(SubmissionPolicy::view_any, ())
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(SubmissionPolicy::view_any, ()).await?;
 
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let filter = filter.unwrap_or_default();

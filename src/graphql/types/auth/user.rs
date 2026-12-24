@@ -1,9 +1,10 @@
 use async_graphql::connection::{Connection, DefaultConnectionName, EmptyFields, OpaqueCursor};
-use async_graphql::{ComplexObject, Context, Object, Result, ResultExt, SimpleObject};
+use async_graphql::{ComplexObject, Context, Object, SimpleObject};
 use laravel::auth::{Auth, Authorizable};
 use laravel::db::Direction;
 use laravel::model::MorphRelation;
 
+use crate::Result;
 use crate::enums::SubmissionType;
 use crate::graphql::cursor::{CursorSort, CursorSortKey, PaginationCursor, cursor_paginate};
 use crate::graphql::enums::sort::GraphQLSort;
@@ -99,7 +100,7 @@ impl User {
         }
 
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let query = PlaylistModel::query().filter(PlaylistModel::user_id.eq(self.id));
@@ -139,7 +140,7 @@ impl User {
         }
 
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let query = FavoriteModel::query()
@@ -204,7 +205,7 @@ impl User {
         }
 
         if let Some(pagination) = &pagination {
-            pagination.validate(ctx).await.extend()?;
+            pagination.validate(ctx).await?;
         }
 
         let query = SubmissionModel::query()

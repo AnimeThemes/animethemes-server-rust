@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use async_graphql::{Context, InputObject, Object, Result, ResultExt};
+use async_graphql::{Context, InputObject, Object};
 use laravel::auth::{Auth, EmailVerification, Passwords};
 use laravel::feature;
 use laravel::hash::Password;
@@ -14,7 +14,7 @@ use crate::actions::auth::verify_email::VerifyEmail;
 use crate::graphql::is_development;
 use crate::graphql::types::auth::me::Me;
 use crate::models::auth::User;
-use crate::{AppError, features};
+use crate::{AppError, Result, features};
 
 #[derive(InputObject, Clone)]
 #[graphql(name = "LoginInput")]
@@ -36,10 +36,10 @@ impl AuthMutation {
     #[graphql(visible = "is_development")]
     pub async fn register(&self, ctx: &Context<'_>, input: RegisterParameters) -> Result<Me> {
         if !feature::active(features::allow_registration).await? {
-            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string())).extend()?;
+            return Err(AppError::ForbiddenWithMessage("Feature disabled".to_string()));
         }
 
-        let user = Register::register(input).await.extend()?;
+        let user = Register::register(input).await?;
 
         let auth = ctx.data::<Auth<User>>()?;
 
@@ -55,9 +55,7 @@ impl AuthMutation {
         let user = auth
             .attempt(input.email.as_str(), &Password::from(input.password))
             .remember(input.remember)
-            .await
-            .map_err(|e| AppError::from(e))
-            .extend()?;
+            .await?;
 
         Ok(user.into())
     }
@@ -66,11 +64,9 @@ impl AuthMutation {
     pub async fn update_user_information(&self, ctx: &Context<'_>, input: UpdateUserInformationInput) -> Result<bool> {
         let auth = ctx.data::<Auth<User>>()?;
 
-        let user = auth.user().await?.ok_or_else(|| AppError::Unauthenticated).extend()?;
+        let user = auth.user().await?.ok_or(AppError::Unauthenticated)?;
 
-        let result = UpdateUserInformation::update(user.clone(), user, input)
-            .await
-            .extend()?;
+        let result = UpdateUserInformation::update(user.clone(), user, input).await?;
 
         Ok(result)
     }
@@ -79,9 +75,9 @@ impl AuthMutation {
     pub async fn update_password(&self, ctx: &Context<'_>, input: UpdateUserPasswordParameters) -> Result<bool> {
         let auth = ctx.data::<Auth<User>>()?;
 
-        let user = auth.user().await?.ok_or(AppError::Unauthenticated).extend()?;
+        let user = auth.user().await?.ok_or(AppError::Unauthenticated)?;
 
-        UpdateUserPassword::update(user, input).await.extend()?;
+        UpdateUserPassword::update(user, input).await?;
 
         Ok(true)
     }
@@ -90,9 +86,7 @@ impl AuthMutation {
     pub async fn forgot_password(&self, ctx: &Context<'_>, email: String) -> Result<bool> {
         let passwords = ctx.data::<Arc<Passwords<User>>>()?;
 
-        ForgotPassword::send_reset_password_email(passwords, email)
-            .await
-            .extend()?;
+        ForgotPassword::send_reset_password_email(passwords, email).await?;
 
         Ok(true)
     }
@@ -101,7 +95,7 @@ impl AuthMutation {
     pub async fn reset_password(&self, ctx: &Context<'_>, input: ResetPasswordParams) -> Result<bool> {
         let passwords = ctx.data::<Arc<Passwords<User>>>()?;
 
-        ResetPassword::reset_password(passwords, input).await.extend()?;
+        ResetPassword::reset_password(passwords, input).await?;
 
         Ok(true)
     }
@@ -112,14 +106,11 @@ impl AuthMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         let verification = ctx.data::<Arc<EmailVerification<User>>>()?;
 
-        VerifyEmail::send_verification_email(verification, &user)
-            .await
-            .extend()?;
+        VerifyEmail::send_verification_email(verification, &user).await?;
 
         Ok(true)
     }

@@ -20,7 +20,10 @@ impl From<VideoScriptModel> for VideoScript {
         Self {
             id: model.id,
             path: model.path.clone(),
-            link: model.link().ok().unwrap_or_default(),
+            link: model
+                .link()
+                .inspect_err(|error| laravel::report(error.clone()))
+                .unwrap_or_default(),
         }
     }
 }

@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::admin::announcement::{SaveAnnouncementAction, SaveAnnouncementInput};
 use crate::graphql::types::admin::announcement::Announcement;
 use crate::models::admin::Announcement as AnnouncementModel;
 use crate::models::auth::User;
 use crate::policies::admin::announcement::AnnouncementPolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct AnnouncementMutation;
@@ -23,34 +23,21 @@ impl AnnouncementMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         let model = if let Some(id) = id {
-            Some(
-                AnnouncementModel::query()
-                    .find(id)
-                    .await?
-                    .ok_or(AppError::NotFound)
-                    .extend()?,
-            )
+            Some(AnnouncementModel::query().find(id).await?.ok_or(AppError::NotFound)?)
         } else {
             None
         };
 
         if let Some(announcement) = &model {
-            user.authorize(AnnouncementPolicy::update, &announcement)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
+            user.authorize(AnnouncementPolicy::update, &announcement).await?;
         } else {
-            user.authorize(AnnouncementPolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
+            user.authorize(AnnouncementPolicy::create, ()).await?;
         }
 
-        let announcement = SaveAnnouncementAction::save(model, input, &user).await.extend()?;
+        let announcement = SaveAnnouncementAction::save(model, input, &user).await?;
 
         Ok(announcement.into())
     }
@@ -60,21 +47,13 @@ impl AnnouncementMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let announcement = AnnouncementModel::query()
-            .find(id)
-            .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+        let announcement = AnnouncementModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(AnnouncementPolicy::delete, &announcement)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(AnnouncementPolicy::delete, &announcement).await?;
 
-        SaveAnnouncementAction::delete(announcement, &user).await.extend()?;
+        SaveAnnouncementAction::delete(announcement, &user).await?;
 
         Ok(true)
     }

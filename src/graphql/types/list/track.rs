@@ -1,6 +1,5 @@
-use async_graphql::{ComplexObject, Context, Error, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 
-use crate::AppError;
 use crate::graphql::loaders::content::global::entry::EntryLoader;
 use crate::graphql::loaders::content::global::playlist::PlaylistLoader;
 use crate::graphql::loaders::content::global::video::VideoLoader;
@@ -8,7 +7,9 @@ use crate::graphql::loaders::loaders::SharedDataLoader;
 use crate::graphql::types::content::entry::Entry;
 use crate::graphql::types::content::video::Video;
 use crate::graphql::types::list::playlist::Playlist;
+use crate::models::HasHashId;
 use crate::models::list::Track;
+use crate::{AppError, Result};
 
 /// Represents an entry in a playlist.
 ///
@@ -39,35 +40,27 @@ impl PlaylistTrack {
         Ok(loader
             .load_one(self.playlist_id)
             .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?
+            .ok_or(AppError::NotFound)?
             .into())
     }
 
     async fn entry(&self, ctx: &Context<'_>) -> Result<Entry> {
         let loader = ctx.data_unchecked::<SharedDataLoader<EntryLoader>>();
 
-        Ok(loader
-            .load_one(self.entry_id)
-            .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?
-            .into())
+        Ok(loader.load_one(self.entry_id).await?.ok_or(AppError::NotFound)?.into())
     }
 
     async fn video(&self, ctx: &Context<'_>) -> Result<Video> {
         let loader = ctx.data_unchecked::<SharedDataLoader<VideoLoader>>();
 
-        Ok(loader
-            .load_one(self.video_id)
-            .await?
-            .ok_or_else(|| Error::from(AppError::NotFound))?
-            .into())
+        Ok(loader.load_one(self.video_id).await?.ok_or(AppError::NotFound)?.into())
     }
 }
 
 impl From<Track> for PlaylistTrack {
     fn from(model: Track) -> Self {
         Self {
-            hashid: model.hashid.unwrap(),
+            hashid: model.hashid.clone().unwrap_or_else(|| model.encode_hashid()),
             _id: model.id,
             playlist_id: model.playlist_id,
             entry_id: model.entry_id.expect("entry_id is required for track"),

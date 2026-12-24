@@ -20,7 +20,7 @@ pub struct SaveEntryVideoAction;
 
 impl SaveEntryVideoAction {
     pub async fn save(id: Option<u64>, input: EntryVideoInput, _user: &User) -> Result<EntryVideo, AppError> {
-        input.validate().await.map_err(AppError::from)?;
+        input.validate().await?;
 
         let entryvideo = match id {
             Some(id) => EntryVideo::find(id).await?,

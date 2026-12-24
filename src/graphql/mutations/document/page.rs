@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::document::page::{SavePageAction, SavePageInput};
 use crate::graphql::types::document::page::Page;
 use crate::models::auth::User;
 use crate::models::document::Page as PageModel;
 use crate::policies::document::page::PagePolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct PageMutation;
@@ -18,28 +18,21 @@ impl PageMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         let model = if let Some(id) = id {
-            Some(PageModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?)
+            Some(PageModel::query().find(id).await?.ok_or(AppError::NotFound)?)
         } else {
             None
         };
 
         if let Some(page) = &model {
-            user.authorize(PagePolicy::update, &page)
-                .await
-                .map_err(AppError::from)
-                .extend()?;
+            user.authorize(PagePolicy::update, &page).await?;
         } else {
-            user.authorize(PagePolicy::create, ())
-                .await
-                .map_err(AppError::from)
-                .extend()?;
+            user.authorize(PagePolicy::create, ()).await?;
         }
 
-        let page = SavePageAction::save(model, input, &user).await.extend()?;
+        let page = SavePageAction::save(model, input, &user).await?;
 
         Ok(page.into())
     }
@@ -49,17 +42,13 @@ impl PageMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let page = PageModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
+        let page = PageModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(PagePolicy::delete, &page)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(PagePolicy::delete, &page).await?;
 
-        SavePageAction::delete(page, &user).await.extend()?;
+        SavePageAction::delete(page, &user).await?;
 
         Ok(true)
     }

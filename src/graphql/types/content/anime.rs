@@ -1,7 +1,8 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 use laravel::auth::{Auth, Authorizable};
 
+use crate::Result;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::{AnimeFormat, AnimeSeason};
 use crate::graphql::loaders::content::anime::anime_images::AnimeImagesLoader;

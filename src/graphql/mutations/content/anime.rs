@@ -1,12 +1,12 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::anime::{SaveAnimeAction, SaveAnimeInput};
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Anime as AnimeModel;
 use crate::policies::content::anime::AnimePolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct AnimeMutation;
@@ -18,10 +18,9 @@ impl AnimeMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let id = SaveAnimeAction::save(id, input, &user).await.extend()?;
+        let id = SaveAnimeAction::save(id, input, &user).await?;
 
         Ok(SavedContent { id })
     }
@@ -31,17 +30,13 @@ impl AnimeMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        let anime = AnimeModel::query().find(id).await?.ok_or(AppError::NotFound).extend()?;
+        let anime = AnimeModel::query().find(id).await?.ok_or(AppError::NotFound)?;
 
-        user.authorize(AnimePolicy::delete, &anime)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(AnimePolicy::delete, &anime).await?;
 
-        SaveAnimeAction::delete(anime, &user).await.extend()?;
+        SaveAnimeAction::delete(anime, &user).await?;
 
         Ok(true)
     }

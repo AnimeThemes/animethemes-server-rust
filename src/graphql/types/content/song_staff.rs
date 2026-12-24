@@ -1,5 +1,6 @@
-use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 
+use crate::Result;
 use crate::graphql::loaders::content::global::artist::ArtistLoader;
 use crate::graphql::loaders::content::global::song::SongLoader;
 use crate::graphql::loaders::loaders::SharedDataLoader;

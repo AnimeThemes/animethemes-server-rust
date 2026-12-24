@@ -1,5 +1,6 @@
-use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 
+use crate::Result;
 use crate::enums::LocalizedEnum;
 use crate::enums::content::ThemeType;
 use crate::graphql::loaders::content::global::anime::AnimeLoader;

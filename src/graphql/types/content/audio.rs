@@ -29,7 +29,10 @@ impl From<AudioModel> for Audio {
             id: model.id,
             basename: model.basename.clone(),
             filename: model.filename.clone(),
-            link: model.link().ok().unwrap_or_default(),
+            link: model
+                .link()
+                .inspect_err(|error| laravel::report(error.clone()))
+                .unwrap_or_default(),
             mimetype: model.mimetype,
             path: model.path,
             size: model.size,

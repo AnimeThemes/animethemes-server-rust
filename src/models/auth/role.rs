@@ -62,6 +62,9 @@ impl RoleModel for Role {
     type ModelKey = i64;
     type TeamKey = i64;
 
+    const MODEL_ROLES: &'static str = "user_roles";
+    const MODEL_MORPH_KEY: &'static str = "user_id";
+
     async fn create_role(name: &str, guard: &str, _team: Option<&str>) -> laravel::Result<Self> {
         create!(Role {
             name,

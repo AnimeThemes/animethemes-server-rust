@@ -1,6 +1,7 @@
 use async_graphql::connection::{Connection, Edge, EmptyFields};
-use async_graphql::{ComplexObject, Context, Result, SimpleObject};
+use async_graphql::{ComplexObject, Context, SimpleObject};
 
+use crate::Result;
 use crate::graphql::loaders::content::song::song_resources::SongResourcesLoader;
 use crate::graphql::loaders::content::song::song_staffs::SongStaffsLoader;
 use crate::graphql::loaders::content::song::song_themes::SongThemesLoader;

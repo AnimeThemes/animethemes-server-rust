@@ -1,7 +1,8 @@
 use async_graphql::connection::{ConnectionNameType, EdgeNameType};
-use async_graphql::{ComplexObject, OutputType, Result, SimpleObject};
+use async_graphql::{ComplexObject, OutputType, SimpleObject};
 use laravel::time::Timestamp;
 
+use crate::Result;
 use crate::graphql::utils::format_datetime;
 
 #[derive(SimpleObject)]

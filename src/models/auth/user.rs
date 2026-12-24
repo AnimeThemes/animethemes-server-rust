@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use crate::models::auth::{Role, Sanction, UserRolePivot, UserSanctionPivot};
 use crate::models::list::Playlist;
 
-#[model(table = "users")]
+#[model(table = "users", morph = "App\\Models\\Auth\\User")]
 #[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
     #[key]

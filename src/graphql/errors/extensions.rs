@@ -43,7 +43,10 @@ impl ErrorExtensions for AppError {
             AppError::RateLimitingExceeded => Error::new(self.to_string()).extend_with(|_, extensions| {
                 extensions.set("code", 429);
             }),
+            AppError::GraphQL(error) => error.clone(),
             AppError::Database(source) => {
+                laravel::report(source.clone());
+
                 if laravel::config().app.env.is_local() {
                     Error::new(format!("DEV INTERNAL => {}", source.to_string())).extend_with(|_, extensions| {
                         extensions.set("code", 500);
@@ -55,6 +58,8 @@ impl ErrorExtensions for AppError {
                 }
             }
             AppError::Internal(source) => {
+                laravel::report(source.clone());
+
                 if laravel::config().app.env.is_local() {
                     Error::new(format!("INTERNAL => {source:#}")).extend_with(|_, extensions| {
                         extensions.set("code", 500);
@@ -73,7 +78,7 @@ impl From<ValidationError> for AppError {
     fn from(err: ValidationError) -> Self {
         match err {
             ValidationError::Invalid(errors) => Self::Validation(errors),
-            ValidationError::Failed(error) => Self::Internal(error.into()),
+            ValidationError::Failed(error) => Self::from(error),
         }
     }
 }

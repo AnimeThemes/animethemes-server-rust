@@ -1,11 +1,11 @@
-use async_graphql::{Context, Object, Result, ResultExt};
+use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
-use crate::AppError;
 use crate::actions::entities::content::entry_video::{EntryVideoInput, SaveEntryVideoAction};
 use crate::models::auth::User;
 use crate::models::content::EntryVideo;
 use crate::policies::content::entry::EntryPolicy;
+use crate::{AppError, Result};
 
 #[derive(Default)]
 pub struct EntryVideoMutation;
@@ -17,15 +17,11 @@ impl EntryVideoMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
-        user.authorize(EntryPolicy::attach_video, ())
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(EntryPolicy::attach_video, ()).await?;
 
-        SaveEntryVideoAction::save(id, input, &user).await.extend()?;
+        SaveEntryVideoAction::save(id, input, &user).await?;
 
         Ok(true)
     }
@@ -35,22 +31,17 @@ impl EntryVideoMutation {
             .data::<Auth<User>>()?
             .user()
             .await?
-            .ok_or(AppError::Unauthenticated)
-            .extend()?;
+            .ok_or(AppError::Unauthenticated)?;
 
         let pivot = EntryVideo::query()
             .with((EntryVideo::entry, EntryVideo::video))
             .find(id)
             .await?
-            .ok_or(AppError::NotFound)
-            .extend()?;
+            .ok_or(AppError::NotFound)?;
 
-        user.authorize(EntryPolicy::detach_video, &pivot)
-            .await
-            .map_err(AppError::from)
-            .extend()?;
+        user.authorize(EntryPolicy::detach_video, &pivot).await?;
 
-        SaveEntryVideoAction::delete(pivot, &user).await.extend()?;
+        SaveEntryVideoAction::delete(pivot, &user).await?;
 
         Ok(true)
     }
