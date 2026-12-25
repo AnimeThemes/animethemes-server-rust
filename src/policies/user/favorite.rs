@@ -9,6 +9,10 @@ pub struct FavoritePolicy;
 #[policy]
 impl FavoritePolicy {
     fn before(user: &User, ability: &str) -> Option<bool> {
+        if has_any_role(&user.roles, &[Roles::Admin]) {
+            return Some(true);
+        }
+        
         if matches!(
             ability,
             "create" | "update" | "delete" | "update_favorites" | "delete_favorites"

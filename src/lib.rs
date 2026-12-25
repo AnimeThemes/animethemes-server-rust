@@ -62,7 +62,7 @@ impl From<laravel::Error> for AppError {
 
         match error.status() {
             StatusCode::UNAUTHORIZED => Self::Unauthenticated,
-            StatusCode::FORBIDDEN => Self::Forbidden,
+            StatusCode::FORBIDDEN => Self::ForbiddenWithMessage(error.to_string()),
             StatusCode::NOT_FOUND => Self::NotFound,
             StatusCode::TOO_MANY_REQUESTS => Self::RateLimitingExceeded,
             _ => Self::Database(error),
