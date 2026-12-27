@@ -49,41 +49,40 @@ impl FavoriteAction {
 
         let favoriteable: MorphType<FavoriteableTypeMorph> = input.favoriteable.into();
 
-        let transaction = db::begin().await?;
+        let favorite = db::transaction(async |_| {
+            let query = Favorite::query()
+                .filter(Favorite::user_id.eq(input.user_id))
+                .filter(Favorite::favoriteable_type.eq(&favoriteable));
 
-        let query = Favorite::query()
-            .filter(Favorite::user_id.eq(input.user_id))
-            .filter(Favorite::favoriteable_type.eq(&favoriteable));
+            let existing = query
+                .clone()
+                .filter(Favorite::favoriteable_id.eq(favoriteable_id))
+                .first()
+                .await?;
 
-        let existing = query
-            .clone()
-            .filter(Favorite::favoriteable_id.eq(favoriteable_id))
-            .first()
-            .await?;
+            if let Some(model) = existing {
+                model.delete().await?;
 
-        if let Some(model) = existing {
-            model.delete().await?;
-
-            transaction.commit().await?;
-
-            return Ok(None);
-        }
-
-        let values = Favorite::create().user_id(input.user_id);
-
-        let values = match input.favoriteable {
-            FavoriteableType::Entry(id) => {
-                let entry = Entry::find_or_fail(id).await?;
-
-                values.favoriteable(&entry)
+                return Ok(None);
             }
-        };
 
-        let model = values.await?;
+            let values = Favorite::create().user_id(input.user_id);
 
-        transaction.commit().await?;
+            let values = match input.favoriteable {
+                FavoriteableType::Entry(id) => {
+                    let entry = Entry::find_or_fail(id).await?;
 
-        Ok(Some(model))
+                    values.favoriteable(&entry)
+                }
+            };
+
+            let model = values.await?;
+
+            Ok(Some(model))
+        })
+        .await?;
+
+        Ok(favorite)
     }
 
     pub async fn update_favorite(
