@@ -53,19 +53,20 @@ impl CreatePlaylistAction {
             ));
         }
 
-        let transaction = db::begin().await?;
+        let playlist = db::transaction(async |_| {
+            let mut playlist = create!(Playlist {
+                name: params.name.trim(),
+                description: params.description.as_deref().map(|d| d.trim()),
+                visibility: params.visibility,
+                user_id: params.user_id,
+            })
+            .await?;
 
-        let mut playlist = create!(Playlist {
-            name: params.name.trim(),
-            description: params.description.as_deref().map(|d| d.trim()),
-            visibility: params.visibility,
-            user_id: params.user_id,
+            playlist.refresh().await?;
+
+            Ok(playlist)
         })
         .await?;
-
-        playlist.refresh().await?;
-
-        transaction.commit().await?;
 
         Ok(playlist)
     }

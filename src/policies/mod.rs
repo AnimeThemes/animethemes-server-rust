@@ -1,4 +1,5 @@
 use laravel::model::{BelongsToMany, Joined};
+use laravel::time::Dates;
 
 use crate::models::auth::{Role, Roles, Sanction, Sanctions, UserRolePivot, UserSanctionPivot};
 
@@ -19,9 +20,12 @@ pub fn get_sanction<'a>(
     sanctions: &[Sanctions],
 ) -> Option<&'a Joined<Sanction, UserSanctionPivot>> {
     user_sanctions.iter().find(|sanction| {
-        sanction
-            .name
-            .parse::<Sanctions>()
-            .is_ok_and(|parsed| sanctions.contains(&parsed))
+        let active = sanction.join.expires_at.is_none_or(|expires_at| expires_at.is_future());
+
+        active
+            && sanction
+                .name
+                .parse::<Sanctions>()
+                .is_ok_and(|parsed| sanctions.contains(&parsed))
     })
 }
