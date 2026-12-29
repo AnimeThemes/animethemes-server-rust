@@ -5,6 +5,7 @@ use laravel_mailgun::MailgunServiceProvider;
 use laravel_sortable::SortableServiceProvider;
 
 use crate::auth::user_provider::UserProviderWithRoles;
+use crate::config::graphql::GraphqlConfig;
 use crate::config::media::MediaConfig;
 use crate::http::middleware::{self, HandleInertiaRequests};
 use crate::models::auth::{Role, User};
@@ -21,12 +22,15 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_routing(|routing, config| {
             let media = config.section::<MediaConfig>().clone();
+            let graphql = config.section::<GraphqlConfig>().clone();
 
             routing
                 .routes(move |route| {
                     routes::streams::routes(route, &media);
                 })
-                .web(routes::graphql::routes)
+                .web(move |route| {
+                    routes::graphql::routes(route, &graphql);
+                })
                 .web(routes::web::routes)
                 .api(routes::api::routes)
                 .channels(routes::channels::routes)
@@ -34,12 +38,14 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, config| {
             let media = config.section::<MediaConfig>();
+            let graphql = config.section::<GraphqlConfig>();
 
             let app_url = url::Url::parse(&config.app.url.to_string()).expect("Invalid APP_URL");
 
             let hosts = [
                 Some("server-rs"),
                 app_url.host_str(),
+                graphql.domain.as_deref(),
                 media.video_domain.as_deref(),
                 media.audio_domain.as_deref(),
                 media.script_domain.as_deref(),
