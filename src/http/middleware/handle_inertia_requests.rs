@@ -10,8 +10,4 @@ impl inertia::Middleware for HandleInertiaRequests {
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }
-
-    fn error_page(&self) -> Option<&str> {
-        Some("Error")
-    }
 }
