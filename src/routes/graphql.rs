@@ -1,11 +1,12 @@
 use laravel::http::middleware::{LimitUploads, PreventRequestForgery, Timeout};
 use laravel::prelude::*;
 
+use crate::config::app::AppConfig;
 use crate::config::graphql::GraphqlConfig;
 use crate::http::handlers::graphql;
 use crate::http::middleware;
 
-pub fn routes(route: &mut Router, config: &GraphqlConfig) {
+pub fn routes(route: &mut Router, config: &GraphqlConfig, app_config: &AppConfig) {
     let endpoint = config.endpoint_path();
     let upload = format!("{}/upload", endpoint.trim_end_matches('/'));
 
@@ -29,9 +30,9 @@ pub fn routes(route: &mut Router, config: &GraphqlConfig) {
     };
 
     match config.domain.as_deref() {
-        Some(host) if host != "server-rs" => {
+        Some(host) if host != app_config.docker_service => {
             route.domain(host).group(graphql_routes);
-            route.domain("server-rs").group(graphql_routes);
+            route.domain(&app_config.docker_service).group(graphql_routes);
         }
         Some(host) => route.domain(host).group(graphql_routes),
         None => graphql_routes(route),
