@@ -29,6 +29,10 @@ pub fn routes(route: &mut Router, config: &GraphqlConfig) {
     };
 
     match config.domain.as_deref() {
+        Some(host) if host != "server-rs" => {
+            route.domain(host).group(graphql_routes);
+            route.domain("server-rs").group(graphql_routes);
+        }
         Some(host) => route.domain(host).group(graphql_routes),
         None => graphql_routes(route),
     }
