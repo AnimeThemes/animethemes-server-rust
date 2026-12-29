@@ -10,11 +10,13 @@ use laravel::auth::{Auth, EmailVerification, Passwords};
 use laravel::axum::Extension;
 use laravel::axum::extract::{FromRequest, Request as AxumRequest};
 use laravel::axum::response::{Html, IntoResponse as AxumIntoResponse};
+use laravel::config::Section;
 use laravel::container::{Inject, singleton};
 use laravel::context;
 use laravel::prelude::*;
 
 use crate::actions::entities::content::video::MAX_VIDEO_SIZE;
+use crate::config::graphql::GraphqlConfig;
 use crate::graphql::loaders::loaders::RegisterLoaders;
 use crate::graphql::mutation::Mutation;
 use crate::graphql::query::Query;
@@ -105,6 +107,6 @@ pub async fn graphql_handler(
     ))
 }
 
-pub async fn graphiql() -> Html<String> {
-    Html(GraphiQLSource::build().endpoint("/graphql").finish())
+pub async fn graphiql(config: Section<GraphqlConfig>) -> Html<String> {
+    Html(GraphiQLSource::build().endpoint(&config.endpoint_path()).finish())
 }

@@ -23,9 +23,12 @@ pub async fn trusted_origin(
 
     let trusted = is_internal
         || match request.header("origin") {
-            Some(origin) => {
-                origin == &config.client_url || (request.path() == "/graphql" && origin == &laravel::config().app.url)
-            }
+            Some(origin) if origin == &config.client_url => true,
+            Some(origin) if request.path() == graphql.endpoint_path() => match graphql.domain.as_deref() {
+                Some(domain) => origin.strip_prefix("https://") == Some(domain),
+                None => origin == &laravel::config().app.url,
+            },
+            Some(_) => false,
             None => safe_method && matches!(request.header("sec-fetch-site"), Some("same-origin" | "none")),
         };
 

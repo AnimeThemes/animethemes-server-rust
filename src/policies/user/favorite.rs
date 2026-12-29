@@ -12,7 +12,7 @@ impl FavoritePolicy {
         if has_any_role(&user.roles, &[Roles::Admin]) {
             return Some(true);
         }
-        
+
         if matches!(
             ability,
             "create" | "update" | "delete" | "update_favorites" | "delete_favorites"
