@@ -17,7 +17,11 @@ impl RoleAction {
     pub async fn remove_role(user: &User, role: Roles) -> Result<(), AppError> {
         let registrar = laravel::resolve::<Registrar<Role>>().await?;
 
-        registrar.for_model(user)?.remove_role(role.to_string()).await?;
+        let permissions = registrar.for_model(user)?;
+
+        if permissions.has_role(role.to_string()).await? {
+            permissions.remove_role(role.to_string()).await?;
+        }
 
         Ok(())
     }

@@ -58,10 +58,14 @@ impl UpdateUserInformation {
             )
             .await?;
 
+        let tx = laravel::db::begin().await?;
+
         user.update()
             .when_some(name, |b, v| b.name(v))
             .when_some(email, |b, v| b.email(v).email_verified_at(None::<Timestamp>))
             .await?;
+
+        tx.commit().await?;
 
         Ok(true)
     }
