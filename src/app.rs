@@ -59,6 +59,7 @@ pub fn configure() -> ApplicationBuilder {
             .collect::<Vec<_>>();
 
             middleware
+                .trust_proxies(&app.trusted_proxies)
                 .trust_hosts(hosts)
                 .web(|web| {
                     web.prepend(middleware::trusted_origin)
