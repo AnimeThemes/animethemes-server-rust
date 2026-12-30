@@ -243,7 +243,14 @@ impl SaveArtistAction {
                 .first_or_fail()
                 .await?;
 
-            user.authorize(SubmissionPolicy::review, &submission).await?;
+            if input.status == Some(SubmissionStatus::Locked)
+                && input.moderator_id.0.is_missing()
+                && input.moderator_notes.0.is_missing()
+            {
+                user.authorize(SubmissionPolicy::create_direct_entities, ()).await?;
+            } else {
+                user.authorize(SubmissionPolicy::review, &submission).await?;
+            }
 
             submission
                 .update()

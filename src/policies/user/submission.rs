@@ -42,8 +42,8 @@ impl SubmissionPolicy {
             return Access::deny_as_not_found();
         }
 
-        if submission.status.is_finished() {
-            return Access::deny_with_status(403);
+        if submission.status != SubmissionStatus::Locked {
+            return Access::deny("Lock the submission before reviewing it.");
         }
 
         Access::allow()
@@ -51,11 +51,7 @@ impl SubmissionPolicy {
 
     pub fn edit(user: &User, submission: &Submission) -> Access {
         if has_any_role(&user.roles, &[Roles::Admin, Roles::Encoder, Roles::ContentModerator]) {
-            if submission.status.is_finished() {
-                return Access::deny_with_status(403);
-            }
-
-            return Access::allow();
+            return Self::review(user, submission);
         }
 
         if Some(user.id) != submission.user_id {
