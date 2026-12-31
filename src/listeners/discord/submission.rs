@@ -49,7 +49,7 @@ pub async fn submission_updated(event: Event<Updated<Submission>>) -> laravel::R
         if let Some(action) = action {
             let description = format!("Submission **#{}** has been {action}.", event.model.id);
 
-            dispatch_discord_notification(&SubmissionNotification::reviewed(description)).await?;
+            dispatch_discord_notification(&SubmissionNotification::reviewed(description, event.model.status)).await?;
         }
     }
 
@@ -82,5 +82,5 @@ async fn notify_created(mut submission: Submission) -> laravel::Result<()> {
         None => format!("New {kind}submission **#{}**.", submission.id),
     };
 
-    dispatch_discord_notification(&SubmissionNotification::created(description)).await
+    dispatch_discord_notification(&SubmissionNotification::created(description, submission.id)).await
 }
