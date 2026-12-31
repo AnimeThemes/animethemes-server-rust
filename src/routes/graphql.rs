@@ -24,7 +24,6 @@ pub fn routes(route: &mut Router, config: &GraphqlConfig, app_config: &AppConfig
             .middleware((
                 middleware::rate_limit,
                 middleware::require_multipart_upload,
-                // The GraphQL extractor reads the raw multipart stream.
                 LimitBody::bytes(middleware::MAX_MULTIPART_BODY_SIZE as usize),
                 LimitUploads::bytes(middleware::MAX_MULTIPART_BODY_SIZE as usize),
                 Timeout::after(10.minutes()),
