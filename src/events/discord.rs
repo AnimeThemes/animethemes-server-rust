@@ -2,9 +2,10 @@ use laravel::context;
 use laravel::db::Value;
 use laravel::model::{Changes, Model};
 use serde::Serialize;
-use serenity::all::{CreateEmbed, CreateEmbedFooter, CreateMessage};
+use serenity::all::{CreateActionRow, CreateButton, CreateEmbed, CreateEmbedFooter, CreateMessage};
 
 use crate::config::services::Services;
+use crate::enums::SubmissionStatus;
 use crate::jobs::SendDiscordNotificationJob;
 use crate::models::auth::User;
 
@@ -171,24 +172,34 @@ impl DiscordNotifiableEvent for DbUpdateNotification {
 
 pub struct SubmissionNotification {
     embed: CreateEmbed,
+    link: Option<CreateButton>,
 }
 
 impl SubmissionNotification {
-    pub fn created(description: String) -> Self {
+    pub fn created(description: String, id: u64) -> Self {
         Self {
             embed: CreateEmbed::new().color(CREATED_COLOR).description(description),
+            link: Some(CreateButton::new_link(format!("https://animethemes.moe/submission/{id}")).label("View")),
         }
     }
 
     pub fn assigned(description: String) -> Self {
         Self {
-            embed: CreateEmbed::new().color(16776960).description(description),
+            embed: CreateEmbed::new().color(CREATED_COLOR).description(description),
+            link: None,
         }
     }
 
-    pub fn reviewed(description: String) -> Self {
+    pub fn reviewed(description: String, status: SubmissionStatus) -> Self {
+        let color = match status {
+            SubmissionStatus::Accepted | SubmissionStatus::PartiallyAccepted => CREATED_COLOR,
+            SubmissionStatus::Rejected => DELETED_COLOR,
+            SubmissionStatus::Pending | SubmissionStatus::Locked => UPDATED_COLOR,
+        };
+
         Self {
-            embed: CreateEmbed::new().color(UPDATED_COLOR).description(description),
+            embed: CreateEmbed::new().color(color).description(description),
+            link: None,
         }
     }
 
@@ -207,6 +218,11 @@ impl DiscordNotifiableEvent for SubmissionNotification {
     }
 
     fn get_message(&self, user: Option<&User>) -> CreateMessage {
-        CreateMessage::new().embed(with_auth_footer(self.embed.clone(), user))
+        let message = CreateMessage::new().embed(with_auth_footer(self.embed.clone(), user));
+
+        match &self.link {
+            Some(button) => message.components(vec![CreateActionRow::Buttons(vec![button.clone()])]),
+            None => message,
+        }
     }
 }

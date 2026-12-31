@@ -73,6 +73,13 @@ macro_rules! describe {
 
         link(foreign, related, $action)
     }};
+    ($model:ident, $ty:ty, $action:expr, song_staff) => {{
+        let song = name!($model, $ty, song);
+        let (label, staff) = name!($model, $ty, self);
+        let credit = format!("{staff} ({})", $model.role);
+
+        link(song, (label, credit), $action)
+    }};
     ($model:ident, $ty:ty, $action:expr, owned($owner:ident)) => {{
         let subject = name!($model, $ty, self);
         let owner = name!($model, $ty, $owner);
@@ -167,7 +174,7 @@ db_update_listeners!(
     song_staff_created,
     song_staff_updated,
     song_staff_deleted,
-    link(song, self)
+    song_staff
 );
 db_update_listeners!(
     ThemeStaff,
