@@ -60,6 +60,10 @@ impl<S: Send + Sync> FromRequest<S> for GraphQLRequestBody {
             .and_then(|value| value.to_str().ok())
             .map(ToString::to_string);
 
+        let is_multipart = content_type
+            .as_deref()
+            .is_some_and(|value| value.starts_with("multipart/form-data"));
+
         let body = request
             .into_body()
             .into_data_stream()
@@ -70,7 +74,15 @@ impl<S: Send + Sync> FromRequest<S> for GraphQLRequestBody {
             .max_file_size(MAX_VIDEO_SIZE as usize)
             .max_num_files(1);
 
-        Ok(Self(receive_batch_body(content_type, body, options).await?))
+        let request = receive_batch_body(content_type, body, options)
+            .await
+            .inspect_err(|error| {
+                if is_multipart {
+                    tracing::warn!(%error, "Could not read GraphQL upload");
+                }
+            })?;
+
+        Ok(Self(request))
     }
 }
 
