@@ -39,18 +39,16 @@ pub async fn submission_updated(event: Event<Updated<Submission>>) -> laravel::R
 
     if changed(Submission::status.name()) {
         let action = match event.model.status {
-            SubmissionStatus::Pending => None,
-            SubmissionStatus::Rejected => Some("rejected"),
-            SubmissionStatus::PartiallyAccepted => Some("partially accepted"),
-            SubmissionStatus::Accepted => Some("accepted"),
-            SubmissionStatus::Locked => Some("locked"),
+            SubmissionStatus::Pending => "pending",
+            SubmissionStatus::Rejected => "rejected",
+            SubmissionStatus::PartiallyAccepted => "partially accepted",
+            SubmissionStatus::Accepted => "accepted",
+            SubmissionStatus::Locked => "locked",
         };
 
-        if let Some(action) = action {
-            let description = format!("Submission **#{}** has been {action}.", event.model.id);
+        let description = format!("Submission **#{}** has been {action}.", event.model.id);
 
-            dispatch_discord_notification(&SubmissionNotification::reviewed(description, event.model.status)).await?;
-        }
+        dispatch_discord_notification(&SubmissionNotification::reviewed(description, event.model.status)).await?;
     }
 
     Ok(())
