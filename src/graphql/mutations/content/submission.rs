@@ -3,6 +3,7 @@ use laravel::auth::Auth;
 
 use crate::actions::entities::content::submissions::{delete_change, review_change};
 use crate::enums::SubmissionChangeStatus;
+use crate::graphql::is_development;
 use crate::models::auth::User;
 use crate::{AppError, Result};
 
@@ -11,6 +12,7 @@ pub struct SubmissionMutation;
 
 #[Object]
 impl SubmissionMutation {
+    #[graphql(visible = "is_development")]
     async fn delete_submission_change(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -23,6 +25,7 @@ impl SubmissionMutation {
         Ok(true)
     }
 
+    #[graphql(visible = "is_development")]
     async fn review_submission_change(
         &self,
         ctx: &Context<'_>,

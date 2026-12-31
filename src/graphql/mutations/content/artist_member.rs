@@ -2,6 +2,7 @@ use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
 use crate::actions::entities::content::artist_member::{SaveArtistMemberAction, SaveArtistMemberInput};
+use crate::graphql::is_development;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::ArtistMember as ArtistMemberModel;
@@ -13,6 +14,7 @@ pub struct ArtistMemberMutation;
 
 #[Object]
 impl ArtistMemberMutation {
+    #[graphql(visible = "is_development")]
     async fn save_artist_member(
         &self,
         ctx: &Context<'_>,
@@ -30,6 +32,7 @@ impl ArtistMemberMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_artist_member(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?

@@ -5,6 +5,7 @@ use crate::actions::entities::content::audio::{
     AudioAction, BackfillAudioInput, MAX_AUDIO_SIZE, MoveAudioInput, UploadAudioInput,
 };
 use crate::actions::storage::TemporaryFile;
+use crate::graphql::is_development;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Audio as AudioModel;
@@ -15,6 +16,7 @@ pub struct AudioMutation;
 
 #[Object]
 impl AudioMutation {
+    #[graphql(visible = "is_development")]
     async fn upload_audio(&self, ctx: &Context<'_>, input: UploadAudioInput, file: Upload) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -29,6 +31,7 @@ impl AudioMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn move_audio(&self, ctx: &Context<'_>, id: u64, input: MoveAudioInput) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -43,6 +46,7 @@ impl AudioMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn backfill_audio(&self, ctx: &Context<'_>, input: BackfillAudioInput) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -55,6 +59,7 @@ impl AudioMutation {
         Ok(true)
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_audio(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?

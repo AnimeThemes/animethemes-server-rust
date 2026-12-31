@@ -2,6 +2,7 @@ use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
 use crate::actions::entities::content::songstaff::{SaveSongStaffAction, SaveSongStaffInput};
+use crate::graphql::is_development;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::SongStaff as SongStaffModel;
@@ -13,6 +14,7 @@ pub struct SongStaffMutation;
 
 #[Object]
 impl SongStaffMutation {
+    #[graphql(visible = "is_development")]
     async fn save_song_staff(
         &self,
         ctx: &Context<'_>,
@@ -30,6 +32,7 @@ impl SongStaffMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_song_staff(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?

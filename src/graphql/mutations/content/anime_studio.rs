@@ -2,6 +2,7 @@ use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
 use crate::actions::entities::content::anime_studio::{SaveAnimeStudioAction, SaveAnimeStudioInput};
+use crate::graphql::is_development;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::AnimeStudio as AnimeStudioModel;
@@ -13,6 +14,7 @@ pub struct AnimeStudioMutation;
 
 #[Object]
 impl AnimeStudioMutation {
+    #[graphql(visible = "is_development")]
     async fn save_anime_studio(
         &self,
         ctx: &Context<'_>,
@@ -30,6 +32,7 @@ impl AnimeStudioMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_anime_studio(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?

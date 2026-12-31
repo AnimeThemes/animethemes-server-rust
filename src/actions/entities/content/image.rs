@@ -2,9 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
 use async_graphql::{InputObject, OneofObject};
-use imagesize::{Compression, ImageType};
+use imagesize::{Compression, ImageResult, ImageSize, ImageType};
 use laravel::auth::Authorizable;
-use laravel::model::MorphType;
+use laravel::model::{MorphType, create};
 use laravel::validation::__private::{Decoded, Project, ProjectContext, project_json};
 use laravel::validation::{InputValue, Validate};
 use laravel::{config, storage};
@@ -112,9 +112,16 @@ fn inspect(file: &TemporaryFile) -> Result<InspectedImage, AppError> {
     let mut reader = std::fs::File::open(&file.path)?;
     let read = reader.read(&mut header)?;
 
+    inspect_image(&header[..read], || imagesize::size(&file.path))
+}
+
+fn inspect_image(
+    header: &[u8],
+    dimensions: impl FnOnce() -> ImageResult<ImageSize>,
+) -> Result<InspectedImage, AppError> {
     let unsupported = || invalid("file", "The file must be a JPEG, PNG, WebP or AVIF image.");
 
-    let (extension, mimetype) = match imagesize::image_type(&header[..read]).map_err(|_| unsupported())? {
+    let (extension, mimetype) = match imagesize::image_type(header).map_err(|_| unsupported())? {
         ImageType::Jpeg => ("jpg", "image/jpeg"),
         ImageType::Png => ("png", "image/png"),
         ImageType::Webp => ("webp", "image/webp"),
@@ -122,7 +129,7 @@ fn inspect(file: &TemporaryFile) -> Result<InspectedImage, AppError> {
         _ => return Err(unsupported()),
     };
 
-    let size = imagesize::size(&file.path).map_err(|_| unsupported())?;
+    let size = dimensions().map_err(|_| unsupported())?;
 
     if size.width < MIN_IMAGE_DIMENSION || size.height < MIN_IMAGE_DIMENSION {
         return Err(invalid(
@@ -162,13 +169,69 @@ pub fn sibling_facet_path(path: &str, facet: ImageFacet, extension: &str) -> Str
     join(&join(entity_directory, facet_directory(facet)), &random_name(extension))
 }
 
-fn media() -> MediaConfig {
-    config().section::<MediaConfig>().clone()
-}
-
 pub struct UploadImageAction;
 
 impl UploadImageAction {
+    pub async fn backfill_anime_cover(anime_id: u64, bytes: Vec<u8>) -> Result<Option<u64>, AppError> {
+        let image = inspect_image(&bytes, || imagesize::blob_size(&bytes))?;
+
+        let entity = ImageableType::Anime(anime_id);
+
+        let (imageable_type, imageable_id) = entity.morph();
+
+        let path = join(
+            &join(entity.directory(), facet_directory(ImageFacet::LargeCover)),
+            &random_name(image.extension),
+        );
+
+        let tx = laravel::db::begin().await?;
+
+        Anime::query()
+            .filter(Anime::id.eq(anime_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+
+        if Image::query()
+            .filter(Image::imageable_type.eq(imageable_type))
+            .filter(Image::imageable_id.eq(imageable_id))
+            .filter(Image::facet.eq(ImageFacet::LargeCover))
+            .exists()
+            .await?
+        {
+            tx.commit().await?;
+            return Ok(None);
+        }
+
+        let config = config();
+        let disk = storage::disk(&config.section::<MediaConfig>().image_disk)?;
+
+        disk.put(&path, bytes).await?;
+
+        let result = async {
+            let cover = create!(Image {
+                facet: ImageFacet::LargeCover,
+                path: path.clone(),
+                imageable_type: Some(imageable_type),
+                imageable_id: Some(imageable_id),
+            })
+            .await?;
+
+            tx.commit().await?;
+
+            Ok::<_, laravel::Error>(Some(cover.id))
+        }
+        .await;
+
+        if result.is_err()
+            && let Err(error) = disk.delete(&path).await
+        {
+            laravel::report(error);
+        }
+
+        Ok(result?)
+    }
+
     pub async fn upload(file: TemporaryFile, input: UploadImageInput, user: &User) -> Result<u64, AppError> {
         input.validate().await?;
 
@@ -186,7 +249,7 @@ impl UploadImageAction {
 
         entity.ensure_exists().await?;
 
-        let config = media();
+        let config = config().section::<MediaConfig>().clone();
         let path = join(
             &join(entity.directory(), facet_directory(ImageFacet::LargeCover)),
             &random_name(image.extension),
@@ -220,7 +283,7 @@ impl UploadImageAction {
         input: UploadImageInput,
         user: &User,
     ) -> Result<u64, AppError> {
-        let config = media();
+        let config = config().section::<MediaConfig>().clone();
 
         let tx = laravel::db::begin().await?;
 
@@ -287,7 +350,7 @@ impl UploadImageAction {
         user.authorize(SubmissionPolicy::create_direct_entities, ()).await?;
         user.authorize(ImagePolicy::create, ()).await?;
 
-        let config = media();
+        let config = config().section::<MediaConfig>().clone();
 
         let tx = laravel::db::begin().await?;
 

@@ -5,6 +5,7 @@ use crate::actions::entities::content::videoscript::{
     MAX_SCRIPT_SIZE, MoveScriptInput, UploadScriptInput, VideoScriptAction,
 };
 use crate::actions::storage::TemporaryFile;
+use crate::graphql::is_development;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::VideoScript as VideoScriptModel;
@@ -15,6 +16,7 @@ pub struct VideoScriptMutation;
 
 #[Object]
 impl VideoScriptMutation {
+    #[graphql(visible = "is_development")]
     async fn upload_script(&self, ctx: &Context<'_>, input: UploadScriptInput, file: Upload) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -29,6 +31,7 @@ impl VideoScriptMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn move_script(&self, ctx: &Context<'_>, id: u64, input: MoveScriptInput) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -43,6 +46,7 @@ impl VideoScriptMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_script(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?
