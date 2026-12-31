@@ -179,7 +179,7 @@ impl SubmissionNotification {
     pub fn created(description: String, id: u64) -> Self {
         Self {
             embed: CreateEmbed::new().color(CREATED_COLOR).description(description),
-            link: Some(CreateButton::new_link(format!("https://animethemes.moe/submission/{id}")).label("View")),
+            link: Some(CreateButton::new_link(format!("https://animethemes.moe/submissions/{id}")).label("View")),
         }
     }
 
