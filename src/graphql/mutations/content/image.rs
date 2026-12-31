@@ -5,6 +5,7 @@ use crate::actions::entities::content::image::{
     MAX_IMAGE_SIZE, PublishImageSubmissionInput, ReorderImagesInput, UploadImageAction, UploadImageInput,
 };
 use crate::actions::storage::TemporaryFile;
+use crate::graphql::is_development;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::Image as ImageModel;
@@ -16,6 +17,7 @@ pub struct ImageMutation;
 
 #[Object]
 impl ImageMutation {
+    #[graphql(visible = "is_development")]
     async fn upload_image(&self, ctx: &Context<'_>, input: UploadImageInput, file: Upload) -> Result<SavedContent> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -30,6 +32,7 @@ impl ImageMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn publish_image_submission(
         &self,
         ctx: &Context<'_>,
@@ -46,6 +49,7 @@ impl ImageMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn reorder_images(&self, ctx: &Context<'_>, input: ReorderImagesInput) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -58,6 +62,7 @@ impl ImageMutation {
         Ok(true)
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_image(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?

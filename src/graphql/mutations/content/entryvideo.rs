@@ -2,6 +2,7 @@ use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
 use crate::actions::entities::content::entry_video::{EntryVideoInput, SaveEntryVideoAction};
+use crate::graphql::is_development;
 use crate::models::auth::User;
 use crate::models::content::EntryVideo;
 use crate::policies::content::entry::EntryPolicy;
@@ -12,6 +13,7 @@ pub struct EntryVideoMutation;
 
 #[Object]
 impl EntryVideoMutation {
+    #[graphql(visible = "is_development")]
     async fn save_entry_video(&self, ctx: &Context<'_>, id: Option<u64>, input: EntryVideoInput) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -26,6 +28,7 @@ impl EntryVideoMutation {
         Ok(true)
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_entry_video(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?

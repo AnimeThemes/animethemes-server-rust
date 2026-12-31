@@ -4,6 +4,7 @@ pub mod anime_studio;
 pub mod artist;
 pub mod artist_member;
 pub mod audio;
+pub mod backfill_anime;
 pub mod backfill_audio;
 pub mod entry;
 pub mod entry_video;

@@ -2,6 +2,7 @@ use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
 use crate::actions::entities::document::page::{SavePageAction, SavePageInput};
+use crate::graphql::is_development;
 use crate::graphql::types::document::page::Page;
 use crate::models::auth::User;
 use crate::models::document::Page as PageModel;
@@ -13,6 +14,7 @@ pub struct PageMutation;
 
 #[Object]
 impl PageMutation {
+    #[graphql(visible = "is_development")]
     async fn save_page(&self, ctx: &Context<'_>, id: Option<u64>, input: SavePageInput) -> Result<Page> {
         let user = ctx
             .data::<Auth<User>>()?
@@ -37,6 +39,7 @@ impl PageMutation {
         Ok(page.into())
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_page(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?

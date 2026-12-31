@@ -11,6 +11,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::AppError;
 
+pub mod image;
+
 pub const MEGABYTE: u64 = 1024 * 1024;
 
 pub fn invalid(field: &str, message: impl Into<String>) -> AppError {

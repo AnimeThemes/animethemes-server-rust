@@ -2,6 +2,7 @@ use async_graphql::{Context, Object};
 use laravel::auth::{Auth, Authorizable};
 
 use crate::actions::entities::content::themegroup::{SaveThemeGroupAction, SaveThemeGroupInput};
+use crate::graphql::is_development;
 use crate::graphql::types::content::SavedContent;
 use crate::models::auth::User;
 use crate::models::content::ThemeGroup as ThemeGroupModel;
@@ -13,6 +14,7 @@ pub struct ThemeGroupMutation;
 
 #[Object]
 impl ThemeGroupMutation {
+    #[graphql(visible = "is_development")]
     async fn save_theme_group(
         &self,
         ctx: &Context<'_>,
@@ -30,6 +32,7 @@ impl ThemeGroupMutation {
         Ok(SavedContent { id })
     }
 
+    #[graphql(visible = "is_development")]
     async fn delete_theme_group(&self, ctx: &Context<'_>, id: u64) -> Result<bool> {
         let user = ctx
             .data::<Auth<User>>()?
