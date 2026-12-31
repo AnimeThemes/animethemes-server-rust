@@ -15,21 +15,6 @@ const CREATED_COLOR: u32 = 3066993;
 const UPDATED_COLOR: u32 = 16776960;
 const DELETED_COLOR: u32 = 15158332;
 
-pub fn created_embed(user: Option<&User>) -> CreateEmbed {
-    with_auth_footer(CreateEmbed::new().color(CREATED_COLOR), user)
-}
-
-pub fn updated_embed<M: Model + Serialize>(user: Option<&User>, model: &M, changes: &Changes<M>) -> CreateEmbed {
-    with_auth_footer(
-        change_fields(CreateEmbed::new().color(UPDATED_COLOR), model, changes),
-        user,
-    )
-}
-
-pub fn deleted_embed(user: Option<&User>) -> CreateEmbed {
-    with_auth_footer(CreateEmbed::new().color(DELETED_COLOR), user)
-}
-
 pub fn has_reported_changes<M>(changes: &Changes<M>) -> bool {
     changes.iter().any(|change| !IGNORED_COLUMNS.contains(&change.column))
 }
@@ -128,41 +113,46 @@ pub async fn dispatch_discord_notification<E: DiscordNotifiableEvent>(event: &E)
     Ok(())
 }
 
-pub struct DbUpdateNotification {
+pub struct ModelNotification {
+    channel_id: Option<u64>,
     embed: CreateEmbed,
 }
 
-impl DbUpdateNotification {
-    pub fn created(description: String) -> Self {
+impl ModelNotification {
+    pub fn created(channel_id: Option<u64>, description: String) -> Self {
         Self {
+            channel_id,
             embed: CreateEmbed::new().color(CREATED_COLOR).description(description),
         }
     }
 
-    pub fn updated<M: Model + Serialize>(description: String, model: &M, changes: &Changes<M>) -> Self {
+    pub fn updated<M: Model + Serialize>(
+        channel_id: Option<u64>,
+        description: String,
+        model: &M,
+        changes: &Changes<M>,
+    ) -> Self {
         Self {
+            channel_id,
             embed: change_fields(CreateEmbed::new().color(UPDATED_COLOR), model, changes).description(description),
         }
     }
 
-    pub fn deleted(description: String) -> Self {
+    pub fn deleted(channel_id: Option<u64>, description: String) -> Self {
         Self {
+            channel_id,
             embed: CreateEmbed::new().color(DELETED_COLOR).description(description),
         }
     }
-
-    fn channel() -> Option<u64> {
-        laravel::config().section::<Services>().discord_db_updates_channel_id
-    }
 }
 
-impl DiscordNotifiableEvent for DbUpdateNotification {
+impl DiscordNotifiableEvent for ModelNotification {
     fn should_send_discord_message(&self) -> bool {
-        Self::channel().is_some()
+        self.channel_id.is_some()
     }
 
     fn get_discord_channel(&self) -> u64 {
-        Self::channel().unwrap_or_default()
+        self.channel_id.unwrap_or_default()
     }
 
     fn get_message(&self, user: Option<&User>) -> CreateMessage {
