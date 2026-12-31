@@ -11,6 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::AppError;
 
+pub mod dump;
 pub mod image;
 
 pub const MEGABYTE: u64 = 1024 * 1024;
