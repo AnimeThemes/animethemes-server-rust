@@ -1,7 +1,7 @@
 use laravel::console::{Console, command};
 use laravel::db;
 
-/// Synchronizes likes for the entry entity
+/// Synchronizes tracks for the entry entity
 #[command("entry:sync-tracks-count")]
 pub async fn sync_tracks_count(console: &mut Console) -> laravel::Result<()> {
     db::query!(
